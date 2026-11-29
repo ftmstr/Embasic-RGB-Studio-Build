@@ -20,3 +20,9 @@ Original Kotlin capability contract, static simulation, no-op unsupported backen
 ## 0.6.0-dev / TUR006
 - Compose Material 3 dashboard, static gallery, manual independent preview and Solid RGB, symbolic Morse, navigation, TR/EN and three themes; local language/theme preferences, read-only diagnostics, accessibility semantics.
 - 142 regression + 34 new JVM UI-state checks pass. Actual Android build, UI/accessibility acceptance and hardware remain unverified.
+
+## 0.7.0-dev — TUR007
+- Non-executable two-channel static timeline, bounded edits, 32-level undo/redo, eight favorites, strict version-1 `.ers` JSON codec.
+- Compose editor source with private explicit draft/favorite saves and SAF import/export. No autoplay or hardware transport. Android compilation/device acceptance pending.
+- Historical TUR006 source snapshot recovered from ZIP; original commit object/bundle unavailable. Separate recovery commit; prior five commits retained.
+- Private evidence archive policy added; final APK only after acceptance.

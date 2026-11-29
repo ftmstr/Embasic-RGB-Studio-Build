@@ -16,3 +16,6 @@ Original Kotlin `core:animation`; `bash scripts/test-core.sh` and `bash scripts/
 
 ## TUR006 — current version 0.6.0-dev
 Compose source has five destinations (Automation is a placeholder), manual gallery and independent preview, symbolic SOS/Morse, Solid RGB, TR/EN and AMOLED/Dark/Light. Language/theme stored in private preferences. No physical writes, fast flash or auto-play. Run `bash scripts/test-studio.sh` for all JVM regressions; CI adds `:core:animation:studioUiTest`. Android rendering, accessibility and device acceptance remain NOT_RUN. See docs/TUR006_UI_ACCEPTANCE.md and docs/TUR006_REPORT.md.
+
+## TUR007 — Animation Studio
+Run `bash scripts/test-timeline.sh` (JVM only). Studio includes manual RGB and a static storyboard editor; explicit save before leaving the tab. `.ers` is version-1 restricted UTF-8 JSON; see `docs/TUR007_ERS_FORMAT.md`. It is not executable and cannot launch a queue. Android compilation and actual file-picker/persistence checks remain pending.

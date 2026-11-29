@@ -28,7 +28,7 @@ private fun StudioTheme.scheme()=when(this){
     StudioTheme.DARK->darkColorScheme(primary=Color(0xFFC5B5FF),background=Color(0xFF111522),surface=Color(0xFF171C2A))
     StudioTheme.LIGHT->lightColorScheme(primary=Color(0xFF5640A4),background=Color(0xFFF6F5FC),surface=Color(0xFFFFFFFF))
 }
-@Composable private fun RingPreview(rings:DualRings,lang:StudioLanguage){
+@Composable internal fun RingPreview(rings:DualRings,lang:StudioLanguage){
     val caption=lang.text("Statik ekran örneği; fiziksel LED değil","Static screen sample; not physical LEDs")
     val a=ColorMath.hex(rings.first.color);val b=ColorMath.hex(rings.second.color)
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -62,7 +62,7 @@ private fun StudioTheme.scheme()=when(this){
         }}){padding->
             key(page){Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
                 Text("EMBASIC RGB Studio",modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineMedium)
-                Text("V0.6.0-dev · ${l.page(page)}",style=MaterialTheme.typography.labelLarge)
+                Text("V0.7.0-dev · ${l.page(page)}",style=MaterialTheme.typography.labelLarge)
                 when(page){
                     StudioPage.HOME->{
                         Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -73,14 +73,14 @@ private fun StudioTheme.scheme()=when(this){
                         DiagnosticsPanel(identity,status,busy,permissionMessage,refresh,requestPermission,l)
                     }
                     StudioPage.EFFECTS->CatalogPanel(model,{model=it},l)
-                    StudioPage.STUDIO->ManualPanel(model,{model=it},l)
+                    StudioPage.STUDIO->{ManualPanel(model,{model=it},l);HorizontalDivider();TimelinePanel(l)}
                     StudioPage.AUTOMATION->Text(l.text("Otomasyon ve müzik TUR 008 için bekliyor. Etkin tetikleyici yok.","Automation and music are deferred to TUR 008. No active triggers."))
                     StudioPage.SETTINGS->{
                         Text(l.text("Dil","Language"),style=MaterialTheme.typography.titleMedium)
                         Column(verticalArrangement=Arrangement.spacedBy(4.dp)){StudioLanguage.values().forEach{v->FilterChip(selected=l==v,onClick={onLanguage(v)},label={Text(if(v==StudioLanguage.TR) "Türkçe" else "English")})}}
                         Text(l.text("Tema","Theme"),style=MaterialTheme.typography.titleMedium)
                         Column(verticalArrangement=Arrangement.spacedBy(4.dp)){StudioTheme.values().forEach{v->FilterChip(selected=theme==v,onClick={onTheme(v)},label={Text(when(v){StudioTheme.AMOLED->"AMOLED";StudioTheme.DARK->l.text("Koyu","Dark");StudioTheme.LIGHT->l.text("Açık","Light")})})}}
-                        Text(l.text("Yalnızca dil ve tema cihazda saklanır. Efektler manuel ve çevrimdışı.","Only language and theme are saved locally. Effects are manual and offline."))
+                        Text(l.text("Dil, tema, açıkça kaydedilen taslak ve favoriler cihazda saklanır. Efektler manuel ve çevrimdışı.","Language, theme, explicitly saved draft and favorites are stored locally. Effects are manual and offline."))
                     }
                 }
                 LockNotice(l)

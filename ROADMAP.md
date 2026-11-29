@@ -4,3 +4,5 @@
 TUR005: 40 IDs registered, static catalog source and JVM checks only. TUR006: actual Compose manual catalog integration, localization, themes, accessibility, diagnostic states; no auto-play or hardware unlock. Restore unresolved build and physical gates when evidence exists.
 
 TUR006 source integration complete for static UI; actual APK and Android UI acceptance still pending. TUR007: bounded non-executable timeline editor, local draft/favorites, validated versioned JSON/ERS format with no code or hardware transport. Keep symbolic SOS/Morse and 8 deferred IDs. No release or physical unlock.
+
+TUR007 source and JVM editor acceptance partial; Android build, actual editor/SAF/storage and hardware acceptance pending. TUR008: event policy models and mock event handling only until physical controls and permissions independently accepted. Keep the historical TUR006 original-commit gap open.
