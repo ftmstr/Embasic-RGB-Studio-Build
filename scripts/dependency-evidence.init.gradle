@@ -9,6 +9,8 @@ gradle.beforeProject { p -> p.dependencyLocking { lockAllConfigurations() } }
 gradle.projectsEvaluated {
     def app = gradle.rootProject.project(':app')
     app.tasks.register('ersDependencyEvidence') {
+        // Project artifacts must be produced before their bytes are read.
+        dependsOn(':core:hardware:jar', ':core:animation:jar')
         doLast {
             def out = new File(gradle.rootProject.projectDir, 'audit-evidence')
             out.mkdirs()
@@ -25,6 +27,7 @@ gradle.projectsEvaluated {
                     }]
                 }
                 def files = cfg.incoming.artifacts.artifacts.collect { a ->
+                    if (!a.file.isFile()) throw new GradleException('Expected materialized regular artifact: ' + a.id.displayName)
                     def md = java.security.MessageDigest.getInstance('SHA-256')
                     a.file.withInputStream { stream -> byte[] buf = new byte[65536]; int n; while ((n = stream.read(buf)) != -1) md.update(buf,0,n) }
                     [component:a.id.componentIdentifier.displayName, file:a.file.name, sha256:md.digest().encodeHex().toString()]
