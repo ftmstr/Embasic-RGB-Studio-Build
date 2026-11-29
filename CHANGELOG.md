@@ -4,3 +4,7 @@ Original Kotlin capability contract, static simulation, no-op unsupported backen
 ## 0.2.0-dev — TUR002
 - Added candidate device/firmware identity, ADB-only Shizuku authorization, read-only Binder discovery, lifecycle refresh and fail-closed static probe policy.
 - Re-ran 14 historical JVM tests; added 28 contract tests. Android compile and actual LED behavior remain unverified.
+
+## 0.3.0-dev — TUR003
+- Original Kotlin RGB/HSV/HEX and brightness engine; independent dual-ring simulation, finite queue, monotonic pull scheduling, cancel and safety gates.
+- 42 regression and 34 new JVM checks passed; Android/physical acceptance pending. No physical writes, no APK. CI draft extended.

@@ -1,0 +1,8 @@
+plugins { kotlin("jvm") }
+kotlin { jvmToolchain(17) }
+dependencies { implementation(project(":core:hardware")) }
+tasks.register<JavaExec>("engineTest") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.embasic.rgbstudio.animation.EngineTestKt")
+}
