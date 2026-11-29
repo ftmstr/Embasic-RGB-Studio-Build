@@ -25,3 +25,5 @@ Run `bash scripts/test-automation.sh` for all seven JVM test groups. The Automat
 
 ## TUR009 — Security/performance audit
 Run `bash scripts/test-audit.sh` for eight JVM groups. See `docs/TUR009_REPORT.md`, `docs/TUR009_BENCHMARK.txt` and `docs/TUR009_TEST_REPORT.json`. Input bounds are enforced before copying; snapshots are not a concurrency contract for callers mutating inputs during a call. Host JVM figures are descriptive, not Android CPU/RAM, power or temperature measurements. No physical output, real events, playback or release approval.
+
+TUR010: source-only preflight: `python3 scripts/release-preflight.py` (expected exit 2; not a publication tool). Development version 0.10.0-dev. No accepted APK. See docs/TUR010_REPORT.md.

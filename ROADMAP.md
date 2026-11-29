@@ -10,3 +10,5 @@ TUR007 source and JVM editor acceptance partial; Android build, actual editor/SA
 TUR008: synthetic models, policy and mock UI source with JVM acceptance only. TUR009: security/performance and failure-injection audit, offline measurements distinct from Android/device metrics, unresolved build and physical gates retained.
 
 TUR009: host JVM safety audit complete at source level; Android merged manifest, dependency scan, lifecycle/SAF and physical resource acceptance remain open. TUR010 must evaluate release gates, not publish a placeholder or declare completion from the planning percentage.
+
+TUR010: release remains NO-GO. See docs/TUR010_RELEASE_MATRIX.json and docs/TUR010_REMEDIATION.md; additional turns required.

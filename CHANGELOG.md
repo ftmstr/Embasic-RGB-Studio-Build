@@ -34,3 +34,6 @@ Original Kotlin capability contract, static simulation, no-op unsupported backen
 ## 0.9.0-dev — TUR009
 - Bounded snapshots before allocation; strict ERS snapshot; RGB HEX optimization; indexed catalog lookup; stable synthetic event inputs.
 - 34 new audit checks, 270 prior regression checks rerun, three descriptive JVM microbenchmarks. Android/device acceptance remains pending.
+
+## 0.10.0-dev — TUR010
+304 JVM regressions rerun; release gate matrix, offline preflight and remediation plan. No product logic changes. NO-GO.
