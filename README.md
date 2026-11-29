@@ -30,3 +30,5 @@ TUR010: source-only preflight: `python3 scripts/release-preflight.py` (expected 
 
 ## TUR011 — build recovery (product remains 0.10.0-dev)
 Three retained CI actions are full-SHA pinned; `scripts/prepare-gradle.sh` verifies the official Gradle 8.13 binary ZIP before extraction. `scripts/test-build-bootstrap.py` is a host-only corrupt-archive test. Actual download and Android build are blocked; wrapper/locks/resolved SBOM not present. See `docs/TUR011_BUILD_RECOVERY.md`. No release, no feature change.
+
+TUR012: see [authorized build host handoff](docs/TUR012_HOST_HANDOFF.md). No APK currently exists.
