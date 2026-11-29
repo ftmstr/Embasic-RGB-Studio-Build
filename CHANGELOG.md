@@ -37,3 +37,7 @@ Original Kotlin capability contract, static simulation, no-op unsupported backen
 
 ## 0.10.0-dev — TUR010
 304 JVM regressions rerun; release gate matrix, offline preflight and remediation plan. No product logic changes. NO-GO.
+
+## TUR011 — infrastructure only
+- Pinned three CI actions, replaced setup-gradle with an official distribution hash check, exact HEAD checkout, diagnostic APK evidence capture. No actual remote CI or APK.
+- 304 JVM regressions rerun, separate host-only corrupted archive test passed. Progress stays 63.75%; NO_GO_RELEASE.

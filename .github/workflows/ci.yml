@@ -1,4 +1,4 @@
-name: Android debug CI
+name: Android diagnostic CI (not release)
 on:
   workflow_dispatch:
   pull_request:
@@ -7,20 +7,39 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Exact HEAD
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.13'
+      - name: Verify and install Gradle 8.13
+        run: |
+          gradle_bin=$(bash scripts/prepare-gradle.sh)
+          echo "$gradle_bin" >> "$GITHUB_PATH"
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - run: gradle --no-daemon :core:hardware:contractTest :core:animation:engineTest :core:animation:signalTest :core:animation:catalogTest :core:animation:studioUiTest :core:animation:timelineTest :core:animation:automationTest :core:animation:auditTest :app:lintDebug :app:assembleDebug
-      - uses: actions/upload-artifact@v4
+      - name: Record diagnostic APK hashes and signature
+        run: |
+          mkdir -p diagnostic-evidence
+          git rev-parse HEAD > diagnostic-evidence/HEAD.txt
+          sha256sum app/build/outputs/apk/debug/*.apk > diagnostic-evidence/SHA256SUMS.txt
+          for apk in app/build/outputs/apk/debug/*.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk" >> diagnostic-evidence/signature.txt
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ers-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: ers-diagnostic-not-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            diagnostic-evidence/
           if-no-files-found: error
+          retention-days: 7
