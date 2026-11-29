@@ -62,7 +62,7 @@ private fun StudioTheme.scheme()=when(this){
         }}){padding->
             key(page){Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
                 Text("EMBASIC RGB Studio",modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineMedium)
-                Text("V0.7.0-dev · ${l.page(page)}",style=MaterialTheme.typography.labelLarge)
+                Text("V0.8.0-dev · ${l.page(page)}",style=MaterialTheme.typography.labelLarge)
                 when(page){
                     StudioPage.HOME->{
                         Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -74,7 +74,7 @@ private fun StudioTheme.scheme()=when(this){
                     }
                     StudioPage.EFFECTS->CatalogPanel(model,{model=it},l)
                     StudioPage.STUDIO->{ManualPanel(model,{model=it},l);HorizontalDivider();TimelinePanel(l)}
-                    StudioPage.AUTOMATION->Text(l.text("Otomasyon ve müzik TUR 008 için bekliyor. Etkin tetikleyici yok.","Automation and music are deferred to TUR 008. No active triggers."))
+                    StudioPage.AUTOMATION->AutomationPanel(l)
                     StudioPage.SETTINGS->{
                         Text(l.text("Dil","Language"),style=MaterialTheme.typography.titleMedium)
                         Column(verticalArrangement=Arrangement.spacedBy(4.dp)){StudioLanguage.values().forEach{v->FilterChip(selected=l==v,onClick={onLanguage(v)},label={Text(if(v==StudioLanguage.TR) "Türkçe" else "English")})}}

@@ -26,3 +26,7 @@ Original Kotlin capability contract, static simulation, no-op unsupported backen
 - Compose editor source with private explicit draft/favorite saves and SAF import/export. No autoplay or hardware transport. Android compilation/device acceptance pending.
 - Historical TUR006 source snapshot recovered from ZIP; original commit object/bundle unavailable. Separate recovery commit; prior five commits retained.
 - Private evidence archive policy added; final APK only after acceptance.
+
+## 0.8.0-dev — TUR008
+- Added synthetic notification, battery, music and time-window event types; bounded deterministic priority and fail-closed consent/safety model.
+- Added manual Compose mock panel and 52 JVM tests; all 218 previous regressions re-run (270 total PASS). No new Android permissions or physical transport. Android/CI remain blocked.

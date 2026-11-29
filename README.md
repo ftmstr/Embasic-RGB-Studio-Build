@@ -19,3 +19,6 @@ Compose source has five destinations (Automation is a placeholder), manual galle
 
 ## TUR007 — Animation Studio
 Run `bash scripts/test-timeline.sh` (JVM only). Studio includes manual RGB and a static storyboard editor; explicit save before leaving the tab. `.ers` is version-1 restricted UTF-8 JSON; see `docs/TUR007_ERS_FORMAT.md`. It is not executable and cannot launch a queue. Android compilation and actual file-picker/persistence checks remain pending.
+
+## TUR008 — Offline mock automation
+Run `bash scripts/test-automation.sh` for all seven JVM test groups. The Automation page provides manual synthetic scenarios and static palette suggestions only; no real listener, microphone, timer, playback or physical commands. See `docs/TUR008_AUTOMATION.md`. Android build and acceptance still pending.
