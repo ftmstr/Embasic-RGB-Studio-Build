@@ -1,0 +1,161 @@
+package com.embasic.rgbstudio
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.unit.dp
+import com.embasic.rgbstudio.animation.*
+import com.embasic.rgbstudio.hardware.*
+
+private fun Rgb.uiColor()=Color(red,green,blue)
+private fun StudioLanguage.page(p:StudioPage)=when(p){StudioPage.HOME->text("Ana sayfa","Home");StudioPage.EFFECTS->text("Efektler","Effects");StudioPage.STUDIO->"Studio";StudioPage.AUTOMATION->text("Otomasyon","Automation");StudioPage.SETTINGS->text("Ayarlar","Settings")}
+private fun StudioLanguage.category(c:EffectCategory)=when(c){EffectCategory.SIGNAL->text("Sinyal","Signal");EffectCategory.RGB->"RGB";EffectCategory.NATURE->text("Doğa","Nature");EffectCategory.ENTERTAINMENT->text("Eğlence","Entertainment")}
+private fun StudioLanguage.kind(k:EffectKind)=when(k){EffectKind.STATIC_PALETTE->text("Statik","Static");EffectKind.SYMBOLIC_ONLY->text("Sembolik","Symbolic");EffectKind.DEFERRED->text("Ertelendi","Deferred")}
+private fun StudioTheme.scheme()=when(this){
+    StudioTheme.AMOLED->darkColorScheme(primary=Color(0xFFC5B5FF),background=Color.Black,surface=Color.Black,surfaceVariant=Color(0xFF242435),onSurface=Color(0xFFF5F3FF))
+    StudioTheme.DARK->darkColorScheme(primary=Color(0xFFC5B5FF),background=Color(0xFF111522),surface=Color(0xFF171C2A))
+    StudioTheme.LIGHT->lightColorScheme(primary=Color(0xFF5640A4),background=Color(0xFFF6F5FC),surface=Color(0xFFFFFFFF))
+}
+@Composable internal fun RingPreview(rings:DualRings,lang:StudioLanguage){
+    val caption=lang.text("Statik ekran örneği; fiziksel LED değil","Static screen sample; not physical LEDs")
+    val a=ColorMath.hex(rings.first.color);val b=ColorMath.hex(rings.second.color)
+    Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Canvas(Modifier.fillMaxWidth().height(144.dp).semantics { contentDescription="$caption. LED 1 $a ${rings.first.brightness}%. LED 2 $b ${rings.second.brightness}%." }){
+            val r=minOf(size.width/7,size.height/3)
+            listOf(rings.first,rings.second).forEachIndexed{i,ring->
+                val center=Offset(size.width*(if(i==0) .32f else .68f),size.height/2)
+                drawCircle(Color(0xFF222735),r*1.23f,center)
+                drawCircle(ring.output().uiColor(),r,center,style=Stroke(r*.20f))
+                drawCircle(Color(0xFF101420),r*.70f,center)
+            }
+        }
+        Text(caption,style=MaterialTheme.typography.bodySmall)
+        Text("LED 1 $a · ${rings.first.brightness}%  |  LED 2 $b · ${rings.second.brightness}%",style=MaterialTheme.typography.bodyMedium)
+    }
+}
+@Composable private fun LockNotice(l:StudioLanguage){Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    Text(l.text("Fiziksel LED kontrolü kilitli","Physical LED control locked"),style=MaterialTheme.typography.titleMedium)
+    Text(l.text("Firmware, yetkili kimlik, zaman aşımı, kapatma ve geri yükleme doğrulanmadı.","Firmware, authorized identity, timeout, stop and restoration are unverified."))
+    Button(onClick={},enabled=false){Text(l.text("Fiziksel LED testi","Physical LED test"))}
+}}}
+@Composable fun StudioScreen(identity:DeviceIdentity,status:DiagnosticSnapshot,busy:Boolean,permissionMessage:Boolean?,refresh:()->Unit,requestPermission:()->Unit,
+    language:StudioLanguage,theme:StudioTheme,onLanguage:(StudioLanguage)->Unit,onTheme:(StudioTheme)->Unit){
+    var pageName by rememberSaveable { mutableStateOf(StudioPage.HOME.name) }
+    val page=StudioPage.valueOf(pageName)
+    var model by remember { mutableStateOf(StudioUiState()) }
+    val l=language
+    MaterialTheme(colorScheme=theme.scheme()){
+        Scaffold(modifier=Modifier.fillMaxSize(),bottomBar={NavigationBar {
+            StudioPage.values().forEach{p-> NavigationBarItem(selected=page==p,onClick={pageName=p.name},icon={Text(when(p){StudioPage.HOME->"⌂";StudioPage.EFFECTS->"◉";StudioPage.STUDIO->"◈";StudioPage.AUTOMATION->"◇";StudioPage.SETTINGS->"⚙"})},label={Text(l.page(p),maxLines=2)},alwaysShowLabel=true) }
+        }}){padding->
+            key(page){Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+                Text("EMBASIC RGB Studio",modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineMedium)
+                Text("V0.9.0-dev · ${l.page(page)}",style=MaterialTheme.typography.labelLarge)
+                when(page){
+                    StudioPage.HOME->{
+                        Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                            Text(l.text("40 mod · 30 statik · 2 sembolik · 8 ertelenen","40 modes · 30 static · 2 symbolic · 8 deferred"),style=MaterialTheme.typography.titleMedium)
+                            RingPreview(model.catalogPreview,l)
+                            Button(onClick={pageName=StudioPage.EFFECTS.name}){Text(l.text("Efekt galerisi","Effect gallery"))}
+                        }}
+                        DiagnosticsPanel(identity,status,busy,permissionMessage,refresh,requestPermission,l)
+                    }
+                    StudioPage.EFFECTS->CatalogPanel(model,{model=it},l)
+                    StudioPage.STUDIO->{ManualPanel(model,{model=it},l);HorizontalDivider();TimelinePanel(l)}
+                    StudioPage.AUTOMATION->AutomationPanel(l)
+                    StudioPage.SETTINGS->{
+                        Text(l.text("Dil","Language"),style=MaterialTheme.typography.titleMedium)
+                        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){StudioLanguage.values().forEach{v->FilterChip(selected=l==v,onClick={onLanguage(v)},label={Text(if(v==StudioLanguage.TR) "Türkçe" else "English")})}}
+                        Text(l.text("Tema","Theme"),style=MaterialTheme.typography.titleMedium)
+                        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){StudioTheme.values().forEach{v->FilterChip(selected=theme==v,onClick={onTheme(v)},label={Text(when(v){StudioTheme.AMOLED->"AMOLED";StudioTheme.DARK->l.text("Koyu","Dark");StudioTheme.LIGHT->l.text("Açık","Light")})})}}
+                        Text(l.text("Dil, tema, açıkça kaydedilen taslak ve favoriler cihazda saklanır. Efektler manuel ve çevrimdışı.","Language, theme, explicitly saved draft and favorites are stored locally. Effects are manual and offline."))
+                    }
+                }
+                LockNotice(l)
+            }}
+        }
+    }
+}
+@Composable private fun DiagnosticsPanel(id:DeviceIdentity,status:DiagnosticSnapshot,busy:Boolean,msg:Boolean?,refresh:()->Unit,request:()->Unit,l:StudioLanguage){
+    Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Text(l.text("Salt okunur tanılama","Read-only diagnostics"),style=MaterialTheme.typography.titleLarge)
+        SelectionContainer{Text("${id.model} · ${id.device} · API ${id.sdk}\n${id.display}\n${id.incremental}\n${id.fingerprint}")}
+        Text(l.text("Cihaz sınıfı","Device class")+": "+status.match.name)
+        Text(l.text("Shizuku yetkisi","Shizuku privilege")+": "+status.privilege.name)
+        Text("Binder: ${status.binder.name}")
+        Text(l.text("Servisin varlığı fiziksel kontrol kanıtı değildir.","Service presence is not proof of physical control."))
+        if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Button(onClick=refresh,enabled=!busy){Text(l.text("Yenile","Refresh"))}
+        OutlinedButton(onClick=request,enabled=!busy&&status.match==DeviceMatch.TARGET_CANDIDATE&&status.privilege==Privilege.DENIED){Text(l.text("Shizuku izni iste","Request Shizuku permission"))}
+        msg?.let{Text(if(it)l.text("İzin isteği gönderildi","Permission requested")else l.text("İzin isteği mümkün değil","Permission request unavailable"))}
+    }}
+}
+@Composable private fun CatalogPanel(model:StudioUiState,update:(StudioUiState)->Unit,l:StudioLanguage){
+    var catName by rememberSaveable{mutableStateOf("ALL")};var kindName by rememberSaveable{mutableStateOf("ALL")}
+    val cat=EffectCategory.values().firstOrNull{it.name==catName};val kind=EffectKind.values().firstOrNull{it.name==kindName}
+    Text(l.text("Efekt galerisi","Effect gallery"),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.titleLarge)
+    val all=l.text("Tümü","All")
+    ChoiceMenu(l.text("Kategori","Category"),catName,listOf("ALL" to all)+EffectCategory.values().map{it.name to l.category(it)}){catName=it}
+    ChoiceMenu(l.text("Durum","Status"),kindName,listOf("ALL" to all)+EffectKind.values().map{it.name to l.kind(it)}){kindName=it}
+    val matches=StudioPresentation.visible(cat,kind)
+    Text("${matches.size} / 40")
+    Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        val e=model.effect
+        Text(StudioPresentation.title(e,l),style=MaterialTheme.typography.titleLarge)
+        Text(l.kind(e.kind))
+        if(e !in matches) Text(l.text("Seçili örnek mevcut filtrenin dışında.","Selected sample is outside the current filter."))
+        when(e.kind){
+            EffectKind.STATIC_PALETTE->{RingPreview(model.catalogPreview,l);Text("${model.sample+1} / ${e.tiles.size}");Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                OutlinedButton(onClick={update(model.chooseSample(model.sample-1))},enabled=model.sample>0){Text(l.text("Önceki","Previous"))}
+                OutlinedButton(onClick={update(model.chooseSample(model.sample+1))},enabled=model.sample+1<e.tiles.size){Text(l.text("Sonraki","Next"))}
+            }}
+            EffectKind.SYMBOLIC_ONLY->MorsePanel(e.id,l)
+            EffectKind.DEFERRED->Text(l.text("Bu mod henüz uygulanmadı.","This mode is not implemented yet."))
+        }
+    }}
+    matches.forEach{e->OutlinedButton(modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),onClick={update(model.select(e.id))}){Text("${StudioPresentation.title(e,l)} · ${l.kind(e.kind)}${if(model.selected==e.id) " ✓" else ""}")}}
+}
+@Composable private fun ChoiceMenu(label:String,value:String,options:List<Pair<String,String>>,choose:(String)->Unit){
+    var open by remember{mutableStateOf(false)}
+    Box{OutlinedButton(onClick={open=true}){Text("$label: ${options.first{it.first==value}.second}")};DropdownMenu(expanded=open,onDismissRequest={open=false}){options.forEach{(key,title)->DropdownMenuItem(text={Text(title)},onClick={choose(key);open=false})}}}
+}
+@Composable private fun MorsePanel(id:EffectId,l:StudioLanguage){
+    var input by rememberSaveable{mutableStateOf("SOS")}
+    if(id==EffectId.MORSE_CODE) OutlinedTextField(value=input,onValueChange={if(it.length<=32)input=it},label={Text(l.text("Metin (A–Z, 0–9)","Text (A–Z, 0–9)"))},singleLine=true)
+    val timeline=if(id==EffectId.SOS)MorseModel.sos()else StudioPresentation.morse(input)
+    if(timeline==null)Text(l.text("Geçersiz metin veya sınır aşıldı","Invalid text or limit exceeded")) else SelectionContainer{Text("${timeline.notation}\n${timeline.totalUnits} ${l.text("sembolik birim","symbolic units")}")}
+    Text(l.text("Yalnızca sembolik gösterim; oynatma yok.","Symbolic notation only; no playback."))
+}
+@Composable private fun ManualPanel(model:StudioUiState,update:(StudioUiState)->Unit,l:StudioLanguage){
+    Text(l.text("Manuel renk stüdyosu","Manual color studio"),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.titleLarge)
+    RingPreview(model.manual,l)
+    RingSide.values().forEach{side->
+        val ring=if(side==RingSide.FIRST)model.manual.first else model.manual.second
+        val name=if(side==RingSide.FIRST)"LED 1" else "LED 2"
+        Text("$name · ${ColorMath.hex(ring.color)} · ${ring.brightness}%")
+        // Explicit color confirmation, no timer or rapid sequence.
+        var hex by remember(ring.color){mutableStateOf(ColorMath.hex(ring.color))}
+        val parsed=runCatching{ColorMath.parseHex(hex)}.getOrNull()
+        OutlinedTextField(value=hex,onValueChange={if(it.length<=7)hex=it},label={Text("$name HEX")},singleLine=true,isError=parsed==null)
+        Button(onClick={parsed?.let{update(model.chooseColor(side,it))}},enabled=parsed!=null){Text(l.text("Rengi uygula","Apply color"))}
+        var brightness by remember(ring.brightness){mutableFloatStateOf(ring.brightness.toFloat())}
+        Slider(value=brightness,onValueChange={brightness=it},valueRange=0f..20f,steps=19,modifier=Modifier.semantics{contentDescription="$name ${l.text("önizleme parlaklığı","preview brightness")}"})
+        OutlinedButton(onClick={update(model.chooseBrightness(side,brightness.toInt()))}){Text(l.text("Parlaklığı uygula","Apply brightness")+" (${brightness.toInt()}%)")}
+    }
+    Text(l.text("Sabit RGB aracı","Solid RGB tool"),style=MaterialTheme.typography.titleMedium)
+    OutlinedButton(onClick={update(model.solidColor(model.manual.first.color))}){Text(l.text("LED 1 rengini iki halkaya uygula","Apply LED 1 color to both rings"))}
+    Button(onClick={update(model.clearManual())}){Text(l.text("Önizlemeyi temizle","Clear preview"))}
+    Text(l.text("%0–20 yalnızca ekran örneği sınırıdır.","0–20% is a screen-preview limit only."))
+}

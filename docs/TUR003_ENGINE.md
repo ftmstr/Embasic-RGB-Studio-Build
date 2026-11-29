@@ -1,0 +1,7 @@
+# RGB Engine V0.3.0-dev — simulation only
+- `ColorMath`: strict #RRGGBB, RGB↔HSV, linear channel dimming and interpolation (not calibrated light or perceived brightness).
+- `Ring` and `DualRings`: immutable per-ring color and brightness. No mapping to physical channels.
+- `CommandQueue`: finite immutable copy, 1–64 frames, 500–10000 ms each, max 60 s total. No unlimited repetitions; no rapid-flash tests or live animated preview.
+- `SimulationEngine`: synchronized pull-based scheduler, monotonic nanoTime, signed wrap handling, relative time, missed frame skipping, no catch-up bursts, cancellation token, emergency stop, foreground/thermal/battery/user gating. Safety inputs are simulated booleans, not sensor measurements. A caller must tick; a stale snapshot can remain active if no ticks arrive. Not a watchdog, not an autonomous scheduler or physical stop guarantee. UI does not drive it yet. No Android IPC or arbitrary backend injection.
+- Android app still read-only, physical button disabled. StaticProbeGate always includes TRANSPORT_DISABLED. No write code added. Do not attach the simulation engine to a hardware backend without separate firmware-specific acceptance and fail-safe architecture.
+- Local test: `bash scripts/test-core.sh` and `bash scripts/test-engine.sh`. CI draft now calls :core:animation:engineTest as well as previous contractTest, lintDebug and assembleDebug. CI not executed.

@@ -1,0 +1,2 @@
+# Public development rules
+Keep physical transport disabled. No root, permission bypass, impersonation, real notification/audio capture, autoplay, or rapid flash. Treat static previews and symbolic SOS/Morse as non-hardware features. Preserve the 40 catalog identities. Run JVM regressions and report actual Android/CI/device results separately. No release until all acceptance gates and owner authorization. Keep credentials and private operational metadata out of Git.

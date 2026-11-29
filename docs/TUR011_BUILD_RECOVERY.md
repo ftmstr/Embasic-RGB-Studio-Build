@@ -1,0 +1,15 @@
+# TUR011 — trusted build recovery
+
+## Reference checksums (published, not locally verified against downloaded bytes)
+Gradle 8.13 `-bin.zip` SHA256: `20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78`.
+Gradle 8.13 wrapper JAR SHA256: `81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f`.
+Source: https://gradle.org/release-checksums/ ; compatibility: https://developer.android.com/build/releases/agp-8-13-0-release-notes .
+
+CI uses a locally hash-verified distribution rather than the former setup-gradle action. The three remaining action revisions are pinned; see ci.yml and official commit pages. This does not prove that all action transitive dependencies, hosted runner image, JDK patches, SDK bytes, Maven artifacts or licenses are verified. No credentials persisted by checkout, no release signing or publishing, no remote workflow run. CI checks PR head or dispatch commit exactly; diagnostic artifact names are explicitly not release. Artifact hashes and apksigner output are required if build succeeds.
+
+## Recovery path (unexecuted Android-host steps)
+1. Owner creates the intended empty private repository or supplies an authorized Android build host. Do not initialize unrelated history, upload publicly, or overwrite existing branches. Restore the provided Git bundle and use a reviewed branch/Draft PR. Confirm exact commit before CI.
+2. Install JDK17 and SDK36/build-tools36.0.0 via trusted distribution tools. Run `bash scripts/prepare-gradle.sh` in the connected build host. Only use its returned bin directory after successful SHA256 verification. Verify Gradle version and toolchain.
+3. Generate the actual wrapper with Gradle 8.13 in an isolated empty Gradle project, e.g. `gradle wrapper --gradle-version 8.13 --distribution-type bin --gradle-distribution-sha256-sum 20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78`. Verify generated JAR against the published checksum before copying all four files into this project. Review license/NOTICE, record script hashes, run wrapper version. No placeholder JAR or wrapper script in TUR011.
+4. On an isolated trusted host resolve plugin and project dependencies, record configurations including buildscript/plugin and runtime graphs. Generate candidate SHA256 verification metadata from the actual resolved bytes and independently review publisher hashes/signatures before trusting. Enable dependency locking with reviewed configurations, generate locks, review and rerun in strict mode. Produce resolved SBOM with versions, licenses, hashes and vulnerability review. Do not confuse declared dependency list with a resolved SBOM. No blank or fabricated verification XML/lockfiles.
+5. Run exact-HEAD regression, lintDebug, assembleDebug, merged manifest and dependency audit. Capture command exits, CI run/job IDs, artifact IDs, exact HEAD, SHA256, apksigner verify and certificate. Any APK is diagnostic only; no physical LED control or release approval. No final Drive upload until all acceptance gates pass.

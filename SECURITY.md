@@ -1,0 +1,1 @@
+No network permission, arbitrary shell, root, notification access, microphone or persistent settings changes in TUR001. Future privileged code must be independently reviewed. Report issues to project owner via private channel; do not disclose device identifiers or signing secrets. No release until mandatory acceptance gates pass.
