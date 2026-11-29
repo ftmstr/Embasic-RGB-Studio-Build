@@ -11,10 +11,10 @@ Android RGB lighting design studio targeting POCO X8 Pro Max. Development versio
 Fiziksel LED kontrolü henüz doğrulanmamıştır. Android derleme ve gerçek cihaz kabulü bekleniyor. Bu proje fiziksel LED'leri çalıştıran bir yayın sürümü değildir.
 
 ## Build and test
-Trusted host: JDK 17, Android SDK 36 and build-tools 36.0.0, verified Gradle 8.13. See `docs/TUR012_HOST_HANDOFF.md`. From a fresh clone, run `bash scripts/diagnostic-build.sh <exact-HEAD>` according to that document. CI is diagnostic-only. JVM regression: `bash scripts/test-audit.sh`. No build or release success implied.
+Trusted host: JDK 17, Android SDK 36 and build-tools 36.0.0, verified Gradle 8.13. See `docs/TUR012_HOST_HANDOFF.md`. From a fresh clone, run `bash scripts/diagnostic-build.sh --build <exact-HEAD>` according to that document. CI is diagnostic-only. JVM regression: `bash scripts/test-audit.sh`. No build or release success implied.
 
 ## License
 Original project code: GNU General Public License version 3 only (SPDX: GPL-3.0-only). See `LICENSE` and `THIRD_PARTY_NOTICES.md`. Third-party works retain their respective licenses; resolved dependency and APK distribution review remains pending. No warranty. See `SECURITY.md` for restrictions and responsible reporting.
 
 ## Status
-Public source transfer is pending privacy review of historical archive metadata. No release tag, signed release APK or physical acceptance. Previous development evidence remains in the canonical local Git history. Do not publish private archive identifiers or signing material.
+This repository is a sanitized reconstruction of the development history. Historical internal reports, private operational metadata and original-to-public SHA mapping are retained separately. Reconstructed commits are not original commit objects. No release tag, signed release APK or physical acceptance. CI is diagnostic only; no APK distribution is authorized.
