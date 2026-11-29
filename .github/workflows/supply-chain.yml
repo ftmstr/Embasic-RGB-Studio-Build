@@ -85,6 +85,7 @@ jobs:
               def cfg = app.configurations.getByName('debugRuntimeClasspath')
               cfg.resolutionStrategy.activateDependencyLocking()
               app.tasks.register('ersDependencyEvidence') {
+                  dependsOn(cfg.buildDependencies)
                   doLast {
                       def out = new File(gradle.rootProject.projectDir, 'supply-evidence')
                       out.mkdirs()
