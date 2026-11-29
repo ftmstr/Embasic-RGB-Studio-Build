@@ -1,0 +1,2 @@
+# Third-party research references
+No external project source copied into this scaffold. Research only: DashDazz GPL-3.0-or-later; HaloLight GPL-3.0; Aura MIT; Shizuku Apache-2.0. See pinned refs in docs/HARDWARE.md. Android/Compose/Gradle dependencies declared but not resolved; SBOM and exact transitive license audit pending. No analytics or notification data collection adopted. Distribution license not yet chosen; no permission to publish implied.
