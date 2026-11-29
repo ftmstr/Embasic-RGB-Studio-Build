@@ -2,7 +2,7 @@ name: Android diagnostic CI (not release)
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, dev/tur019-ci]
   pull_request:
 permissions:
   contents: read
@@ -18,7 +18,9 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Exact HEAD
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
       - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
         with:
           distribution: temurin
@@ -27,8 +29,20 @@ jobs:
         run: |
           gradle_bin=$(bash scripts/prepare-gradle.sh)
           echo "$gradle_bin" >> "$GITHUB_PATH"
-      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-      - run: gradle --no-daemon :core:hardware:contractTest :core:animation:engineTest :core:animation:signalTest :core:animation:catalogTest :core:animation:studioUiTest :core:animation:timelineTest :core:animation:automationTest :core:animation:auditTest :app:lintDebug :app:assembleDebug
+      - name: Install Android SDK 36
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Record toolchain versions
+        run: |
+          java -version
+          gradle --version
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+      - name: JVM regression suite
+        run: gradle --no-daemon --console=plain :core:hardware:contractTest :core:animation:engineTest :core:animation:signalTest :core:animation:catalogTest :core:animation:studioUiTest :core:animation:timelineTest :core:animation:automationTest :core:animation:auditTest
+      - name: Android lint
+        run: gradle --no-daemon --console=plain :app:lintDebug
+      - name: Assemble diagnostic APK
+        run: gradle --no-daemon --console=plain :app:assembleDebug
       - name: Record diagnostic APK hashes and signature
         run: |
           mkdir -p diagnostic-evidence
