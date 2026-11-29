@@ -16,7 +16,7 @@ enum class EffectCategory { SIGNAL, RGB, NATURE, ENTERTAINMENT }
 /** Static samples only. No duration, playback or hardware transport. */
 class EffectSpec internal constructor(val id: EffectId, val category: EffectCategory,
     val titleTr: String, val titleEn: String, val kind: EffectKind, tiles: List<DualRings> = emptyList()) {
-    private val samples = tiles.toList()
+    private val samples = boundedSnapshot(tiles, 8)
     init {
         require(titleTr.isNotBlank() && titleEn.isNotBlank())
         require(if(kind==EffectKind.STATIC_PALETTE) samples.size in 1..8 else samples.isEmpty())
@@ -74,7 +74,7 @@ object EffectCatalog {
     )
     init { require(entries.map { it.id } == EffectId.values().toList()) }
     fun all() = entries.toList()
-    fun get(id: EffectId) = entries.first { it.id==id }
+    fun get(id: EffectId) = entries[id.ordinal]
     fun byCategory(category: EffectCategory) = entries.filter { it.category==category }
     fun symbolic(id: EffectId, text: String = ""): MorseTimeline = when(id) {
         EffectId.SOS -> MorseModel.sos()

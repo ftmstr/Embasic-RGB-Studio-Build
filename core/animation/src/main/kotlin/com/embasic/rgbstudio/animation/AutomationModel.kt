@@ -55,10 +55,13 @@ object MockAutomation {
     private fun priority(e:MockEvent)=when(e){is MockEvent.Battery->if(e.signal==BatterySignal.LOW) 0 else 2;is MockEvent.Notification->1;is MockEvent.Timer->3;is MockEvent.Music->4}
     fun decide(events:List<MockEvent>,rules:List<MockRule>,consent:MockConsent,safety:MockSafety,nowMs:Long):MockDecision {
         require(nowMs>=0 && events.size<=MAX_BATCH && rules.size<=MAX_RULES)
-        if(!safety.allows || events.any{it is MockEvent.Battery && it.percent<=10 && it.elapsedMs<=nowMs && nowMs-it.elapsedMs<=MAX_AGE_MS})return MockDecision(MockOutcome.SAFETY_BLOCKED)
-        val candidates=events.withIndex().filter { (_,e)-> consent.allows(e.source)&&e.elapsedMs<=nowMs&&nowMs-e.elapsedMs<=MAX_AGE_MS }
+        if(!safety.allows) return MockDecision(MockOutcome.SAFETY_BLOCKED)
+        val batch=boundedSnapshot(events, MAX_BATCH)
+        val ruleSnapshot=boundedSnapshot(rules, MAX_RULES)
+        if(batch.any{it is MockEvent.Battery && it.percent<=10 && it.elapsedMs<=nowMs && nowMs-it.elapsedMs<=MAX_AGE_MS})return MockDecision(MockOutcome.SAFETY_BLOCKED)
+        val candidates=batch.withIndex().filter { (_,e)-> consent.allows(e.source)&&e.elapsedMs<=nowMs&&nowMs-e.elapsedMs<=MAX_AGE_MS }
             .sortedWith(compareBy<IndexedValue<MockEvent>>{priority(it.value)}.thenByDescending{it.value.elapsedMs}.thenBy{it.index})
-        for((_,e) in candidates){val r=rules.firstOrNull{it.matches(e)}?:continue;return MockDecision(MockOutcome.SUGGESTION_ONLY,r.effect,e.source)}
+        for((_,e) in candidates){val r=ruleSnapshot.firstOrNull{it.matches(e)}?:continue;return MockDecision(MockOutcome.SUGGESTION_ONLY,r.effect,e.source)}
         return MockDecision(MockOutcome.NO_MATCH)
     }
 }

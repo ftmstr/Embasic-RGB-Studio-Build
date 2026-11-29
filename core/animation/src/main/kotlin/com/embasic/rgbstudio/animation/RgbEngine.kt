@@ -8,11 +8,13 @@ data class Hsv(val hue: Double, val saturation: Double, val value: Double) {
     init { require(hue.isFinite() && saturation.isFinite() && value.isFinite()); require(hue >= 0 && hue < 360 && saturation in 0.0..1.0 && value in 0.0..1.0) }
 }
 object ColorMath {
+    private val hexPattern=Regex("#[0-9A-Fa-f]{6}")
+    private const val HEX="0123456789ABCDEF"
     fun parseHex(value: String): Rgb {
-        require(Regex("#[0-9A-Fa-f]{6}").matches(value))
+        require(hexPattern.matches(value))
         return Rgb(value.substring(1,3).toInt(16),value.substring(3,5).toInt(16),value.substring(5,7).toInt(16))
     }
-    fun hex(rgb: Rgb): String = String.format(java.util.Locale.ROOT,"#%02X%02X%02X",rgb.red,rgb.green,rgb.blue)
+    fun hex(rgb: Rgb): String = String(charArrayOf('#', HEX[rgb.red ushr 4], HEX[rgb.red and 15], HEX[rgb.green ushr 4], HEX[rgb.green and 15], HEX[rgb.blue ushr 4], HEX[rgb.blue and 15]))
     fun hsv(rgb: Rgb): Hsv {
         val r=rgb.red/255.0; val g=rgb.green/255.0; val b=rgb.blue/255.0
         val hi=maxOf(r,g,b); val lo=minOf(r,g,b); val d=hi-lo
@@ -51,7 +53,7 @@ data class Step(val rings: DualRings, val durationMs: Long) {
 /** Finite queue; defensive copy; no overflow-prone untrusted duration arithmetic. */
 class CommandQueue(steps: List<Step>) {
     companion object { const val MAX_STEPS=64; const val MAX_DURATION_MS=60_000L }
-    private val frames=steps.toList()
+    private val frames=boundedSnapshot(steps, MAX_STEPS)
     init { require(frames.size in 1..MAX_STEPS); require(frames.sumOf { it.durationMs } <= MAX_DURATION_MS) }
     val size get()=frames.size
     val durationMs=frames.sumOf { it.durationMs }

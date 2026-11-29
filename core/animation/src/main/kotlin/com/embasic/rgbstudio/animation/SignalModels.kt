@@ -3,7 +3,7 @@ import com.embasic.rgbstudio.hardware.Rgb
 /** Symbolic Morse notation only: no playback, millisecond conversion or hardware adapter. */
 enum class MorseElement(val units:Int,val mark:Boolean){DOT(1,true),DASH(3,true),ELEMENT_GAP(1,false),LETTER_GAP(3,false),WORD_GAP(7,false)}
 class MorseTimeline internal constructor(elements:List<MorseElement>){
- private val data=elements.toList()
+ private val data=boundedSnapshot(elements, 255)
  init{require(data.isNotEmpty()&&data.size<=255&&data.sumOf{it.units}<=512)}
  val elements get()=data.toList()
  val totalUnits get()=data.sumOf{it.units}
@@ -25,7 +25,7 @@ enum class SignalId{SOS,MORSE,BEACON,AMBER_WARNING,LOCATOR,SOLID_RGB,DUAL_COLOR}
 data class SignalTile(val rings:DualRings,val label:String)
 /** Static storyboard tiles; no runtime sequence adapter. */
 class SignalStoryboard internal constructor(val id:SignalId,tiles:List<SignalTile>){
- private val data=tiles.toList()
+ private val data=boundedSnapshot(tiles, 8)
  init{require(data.size in 1..8);require(data.all{it.label.isNotBlank()&&it.rings.first.brightness<=20&&it.rings.second.brightness<=20})}
  val tiles get()=data.toList()
  val physicalVerified=false

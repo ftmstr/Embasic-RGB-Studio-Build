@@ -8,3 +8,5 @@ TUR006 source integration complete for static UI; actual APK and Android UI acce
 TUR007 source and JVM editor acceptance partial; Android build, actual editor/SAF/storage and hardware acceptance pending. TUR008: event policy models and mock event handling only until physical controls and permissions independently accepted. Keep the historical TUR006 original-commit gap open.
 
 TUR008: synthetic models, policy and mock UI source with JVM acceptance only. TUR009: security/performance and failure-injection audit, offline measurements distinct from Android/device metrics, unresolved build and physical gates retained.
+
+TUR009: host JVM safety audit complete at source level; Android merged manifest, dependency scan, lifecycle/SAF and physical resource acceptance remain open. TUR010 must evaluate release gates, not publish a placeholder or declare completion from the planning percentage.

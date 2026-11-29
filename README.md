@@ -22,3 +22,6 @@ Run `bash scripts/test-timeline.sh` (JVM only). Studio includes manual RGB and a
 
 ## TUR008 — Offline mock automation
 Run `bash scripts/test-automation.sh` for all seven JVM test groups. The Automation page provides manual synthetic scenarios and static palette suggestions only; no real listener, microphone, timer, playback or physical commands. See `docs/TUR008_AUTOMATION.md`. Android build and acceptance still pending.
+
+## TUR009 — Security/performance audit
+Run `bash scripts/test-audit.sh` for eight JVM groups. See `docs/TUR009_REPORT.md`, `docs/TUR009_BENCHMARK.txt` and `docs/TUR009_TEST_REPORT.json`. Input bounds are enforced before copying; snapshots are not a concurrency contract for callers mutating inputs during a call. Host JVM figures are descriptive, not Android CPU/RAM, power or temperature measurements. No physical output, real events, playback or release approval.

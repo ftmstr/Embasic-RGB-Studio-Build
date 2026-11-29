@@ -1,6 +1,5 @@
 package com.embasic.rgbstudio.animation
 
-import java.util.Collections
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 
@@ -13,7 +12,7 @@ class TimelineDraft(val name: String, tiles: List<TimelineTile>) {
         const val MAX_TILES=64; const val MAX_MS=60000; const val MAX_NAME=40
         fun empty()=TimelineDraft("Draft",listOf(TimelineTile(DualRings.OFF,1000)))
     }
-    val tiles: List<TimelineTile> = Collections.unmodifiableList(ArrayList(tiles))
+    val tiles: List<TimelineTile> = boundedSnapshot(tiles, MAX_TILES)
     init {
         require(name.length in 1..MAX_NAME && name==name.trim() && name.any{it.isLetterOrDigit()} && name.all{it.isLetterOrDigit() || it==' ' || it=='_' || it=='-'})
         require(this.tiles.size in 1..MAX_TILES && this.tiles.sumOf{it.durationMs} <= MAX_MS)
@@ -37,7 +36,7 @@ class TimelineHistory private constructor(val draft:TimelineDraft, private val p
     fun redo()=if(!canRedo)this else TimelineHistory(future.first(),past+draft,future.drop(1))
 }
 class TimelineFavorites(items:List<TimelineDraft> = emptyList()) {
-    val items:List<TimelineDraft> = Collections.unmodifiableList(ArrayList(items))
+    val items:List<TimelineDraft> = boundedSnapshot(items, 8)
     init { require(this.items.size<=8 && this.items.map{it.name}.distinct().size==this.items.size) }
     fun save(d:TimelineDraft)=TimelineFavorites(items.filterNot{it.name==d.name}+d)
     fun remove(name:String)=TimelineFavorites(items.filterNot{it.name==name})
@@ -50,7 +49,7 @@ object ErsCodec {
     }+"]}"
     fun decode(bytes:ByteArray):TimelineDraft {
         require(bytes.size in 1..MAX_BYTES)
-        val s=Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
+        val s=Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes.copyOf())).toString()
         val p=Parser(s);p.token("{");p.key("version");require(p.number()==1);p.token(",");p.key("name");val name=p.string();p.token(",");p.key("steps");p.token("[")
         val steps=mutableListOf<TimelineTile>()
         if(!p.peek("]")) while(true){

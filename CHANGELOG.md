@@ -30,3 +30,7 @@ Original Kotlin capability contract, static simulation, no-op unsupported backen
 ## 0.8.0-dev — TUR008
 - Added synthetic notification, battery, music and time-window event types; bounded deterministic priority and fail-closed consent/safety model.
 - Added manual Compose mock panel and 52 JVM tests; all 218 previous regressions re-run (270 total PASS). No new Android permissions or physical transport. Android/CI remain blocked.
+
+## 0.9.0-dev — TUR009
+- Bounded snapshots before allocation; strict ERS snapshot; RGB HEX optimization; indexed catalog lookup; stable synthetic event inputs.
+- 34 new audit checks, 270 prior regression checks rerun, three descriptive JVM microbenchmarks. Android/device acceptance remains pending.
