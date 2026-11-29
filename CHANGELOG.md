@@ -44,3 +44,6 @@ Original Kotlin capability contract, static simulation, no-op unsupported backen
 
 ## TUR012 — host handoff
 - Added diagnostic build/check script, five host-only negative checks and handoff instructions. 304 regressions rerun; real Android build still blocked. No change to product version or progress.
+
+## TUR014
+Owner GPL v3 choice, README/gitignore and third-party notices prepared. Public transfer blocked by private archive metadata in history and direct Git DNS. No product logic changes.
