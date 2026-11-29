@@ -1,0 +1,91 @@
+name: Dependency evidence (review only)
+on:
+  push:
+    branches: [dev/tur021-audit]
+  pull_request:
+    branches: [dev/tur019-ci]
+    paths: ['.github/workflows/dependency-audit.yml', 'scripts/dependency-evidence.init.gradle']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Exact HEAD
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify and install Gradle 8.13
+        run: |
+          gradle_bin=$(bash scripts/prepare-gradle.sh)
+          echo "$gradle_bin" >> "$GITHUB_PATH"
+      - name: Install verified Android command-line tools and SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Official Android Developers Linux archive, pinned build and SHA-256.
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$sdk" && -d /usr/local/lib/android/sdk ]]; then
+            sdk=/usr/local/lib/android/sdk
+          fi
+          sdk="${sdk:-$RUNNER_TEMP/ers-android-sdk}"
+          temp=$(mktemp -d "$RUNNER_TEMP/ers-sdk.XXXXXXXX")
+          trap 'rm -rf -- "$temp"' EXIT
+          archive="$temp/commandlinetools-linux-15859902_latest.zip"
+          curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 300 --output "$archive" "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip"
+          printf '%s  %s\n' '4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583' "$archive" | sha256sum --check --strict
+          unzip -q "$archive" -d "$temp"
+          mkdir -p "$sdk/cmdline-tools"
+          tools="$sdk/cmdline-tools/ers-15859902"
+          test ! -e "$tools"
+          mv "$temp/cmdline-tools" "$tools"
+          test -x "$tools/bin/sdkmanager"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          "$tools/bin/sdkmanager" --sdk_root="$sdk" --version
+          # Use only pre-accepted SDK licenses on this authorized CI host.
+          # A missing license must stop the diagnostic build, not be bypassed.
+          "$tools/bin/sdkmanager" --sdk_root="$sdk" --install 'platforms;android-36' 'build-tools;36.0.0' </dev/null
+          test -f "$sdk/platforms/android-36/android.jar"
+          test -x "$sdk/build-tools/36.0.0/apksigner"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          printf '%s\n' "$tools/bin" >> "$GITHUB_PATH"
+      - name: Record toolchain versions
+        run: |
+          java -version
+          gradle --version
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+      - name: Resolve dependency evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit-evidence
+          git rev-parse HEAD > audit-evidence/HEAD.txt
+          export GRADLE_USER_HOME="$RUNNER_TEMP/ers-audit-gradle"
+          gradle --no-daemon --console=plain --init-script scripts/dependency-evidence.init.gradle --write-locks --write-verification-metadata sha256 :app:ersDependencyEvidence
+          find . -name gradle.lockfile -not -path './.git/*' -exec cp --parents {} audit-evidence/ \;
+          test -s gradle/verification-metadata.xml
+          cp gradle/verification-metadata.xml audit-evidence/verification-metadata.UNREVIEWED.xml
+          gradle --no-daemon --console=plain wrapper --gradle-version 8.13 --distribution-type bin --gradle-distribution-sha256-sum 20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78
+          mkdir -p audit-evidence/wrapper
+          cp gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties audit-evidence/wrapper/
+          sha256sum audit-evidence/wrapper/* > audit-evidence/wrapper.sha256
+          printf '%s\n' 'UNREVIEWED: observed resolution only; not a trust root or release approval' > audit-evidence/STATUS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ers-dependency-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: audit-evidence/
+          if-no-files-found: error
+          retention-days: 7
