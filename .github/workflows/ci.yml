@@ -2,7 +2,7 @@ name: Android diagnostic CI (not release)
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, dev/tur019-ci]
   pull_request:
 permissions:
   contents: read
@@ -18,7 +18,9 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Exact HEAD
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
       - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
         with:
           distribution: temurin
@@ -27,8 +29,48 @@ jobs:
         run: |
           gradle_bin=$(bash scripts/prepare-gradle.sh)
           echo "$gradle_bin" >> "$GITHUB_PATH"
-      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-      - run: gradle --no-daemon :core:hardware:contractTest :core:animation:engineTest :core:animation:signalTest :core:animation:catalogTest :core:animation:studioUiTest :core:animation:timelineTest :core:animation:automationTest :core:animation:auditTest :app:lintDebug :app:assembleDebug
+      - name: Install verified Android command-line tools and SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Official Android Developers Linux archive, pinned build and SHA-256.
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$sdk" && -d /usr/local/lib/android/sdk ]]; then
+            sdk=/usr/local/lib/android/sdk
+          fi
+          sdk="${sdk:-$RUNNER_TEMP/ers-android-sdk}"
+          temp=$(mktemp -d "$RUNNER_TEMP/ers-sdk.XXXXXXXX")
+          trap 'rm -rf -- "$temp"' EXIT
+          archive="$temp/commandlinetools-linux-15859902_latest.zip"
+          curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 300 --output "$archive" "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip"
+          printf '%s  %s\n' '4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583' "$archive" | sha256sum --check --strict
+          unzip -q "$archive" -d "$temp"
+          mkdir -p "$sdk/cmdline-tools"
+          tools="$sdk/cmdline-tools/ers-15859902"
+          test ! -e "$tools"
+          mv "$temp/cmdline-tools" "$tools"
+          test -x "$tools/bin/sdkmanager"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          "$tools/bin/sdkmanager" --sdk_root="$sdk" --version
+          # Use only pre-accepted SDK licenses on this authorized CI host.
+          # A missing license must stop the diagnostic build, not be bypassed.
+          "$tools/bin/sdkmanager" --sdk_root="$sdk" --install 'platforms;android-36' 'build-tools;36.0.0' </dev/null
+          test -f "$sdk/platforms/android-36/android.jar"
+          test -x "$sdk/build-tools/36.0.0/apksigner"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          printf '%s\n' "$tools/bin" >> "$GITHUB_PATH"
+      - name: Record toolchain versions
+        run: |
+          java -version
+          gradle --version
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+      - name: JVM regression suite
+        run: gradle --no-daemon --console=plain :core:hardware:contractTest :core:animation:engineTest :core:animation:signalTest :core:animation:catalogTest :core:animation:studioUiTest :core:animation:timelineTest :core:animation:automationTest :core:animation:auditTest
+      - name: Android lint
+        run: gradle --no-daemon --console=plain :app:lintDebug
+      - name: Assemble diagnostic APK
+        run: gradle --no-daemon --console=plain :app:assembleDebug
       - name: Record diagnostic APK hashes and signature
         run: |
           mkdir -p diagnostic-evidence
