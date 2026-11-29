@@ -7,3 +7,6 @@ Read PROJECT_STATE.json, docs/TUR002_RESEARCH.md, docs/TUR002_DEVICE_PROTOCOL.md
 
 ## TUR003 simulation engine
 Original Kotlin `core:animation`; `bash scripts/test-core.sh` and `bash scripts/test-engine.sh` for local JVM checks. See `docs/TUR003_ENGINE.md` for limitations and `docs/TUR003_BUILD_GUIDE.md` for unexecuted Android build instructions. Physical LED writes remain locked; no APK provided.
+
+## TUR004 symbolic signals
+`SignalModels.kt` adds SOS/Morse symbolic timelines, five static storyboards, and one-frame steady simulation queues. No flashing renderer or physical transport. Run `bash scripts/test-signals.sh` or `gradle :core:animation:signalTest`. See docs/TUR004_REPORT.md. Android/CI remain BLOCKED.

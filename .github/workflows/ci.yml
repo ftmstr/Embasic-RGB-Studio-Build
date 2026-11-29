@@ -18,7 +18,7 @@ jobs:
         with:
           gradle-version: '8.13'
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-      - run: gradle --no-daemon :core:hardware:contractTest :core:animation:engineTest :app:lintDebug :app:assembleDebug
+      - run: gradle --no-daemon :core:hardware:contractTest :core:animation:engineTest :core:animation:signalTest :app:lintDebug :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: ers-debug

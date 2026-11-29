@@ -8,3 +8,7 @@ Original Kotlin capability contract, static simulation, no-op unsupported backen
 ## 0.3.0-dev — TUR003
 - Original Kotlin RGB/HSV/HEX and brightness engine; independent dual-ring simulation, finite queue, monotonic pull scheduling, cancel and safety gates.
 - 42 regression and 34 new JVM checks passed; Android/physical acceptance pending. No physical writes, no APK. CI draft extended.
+
+## 0.4.0-dev / TUR004
+- Original symbolic Morse/SOS, static Beacon/Amber/Locator/Solid/Dual storyboards, bounded steady simulation.
+- 28 new JVM checks; 76 regressions passed; Android and hardware not verified.

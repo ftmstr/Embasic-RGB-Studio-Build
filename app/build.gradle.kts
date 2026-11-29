@@ -3,7 +3,7 @@ android {
     namespace = "com.embasic.rgbstudio"
     compileSdk = 36
     buildToolsVersion = "36.0.0"
-    defaultConfig { applicationId = "com.embasic.rgbstudio"; minSdk = 34; targetSdk = 36; versionCode = 3; versionName = "0.3.0-dev" }
+    defaultConfig { applicationId = "com.embasic.rgbstudio"; minSdk = 34; targetSdk = 36; versionCode = 4; versionName = "0.4.0-dev" }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
