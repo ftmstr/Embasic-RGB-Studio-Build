@@ -1,0 +1,6 @@
+# Read-only acceptance protocol (pending APK)
+1. Build debug APK from trusted source; verify SHA256 and signature; no Play Protect disabling. Install Shizuku from official source, start with wireless debugging/ADB, never root.
+2. Open ERS; record device match, Android API, build display/incremental/fingerprint (share only if needed; no serial/IMEI). Unknown and sibling models do not qualify. Candidate does not mean validated.
+3. With Shizuku stopped, check OFFLINE. Start Shizuku; verify UID 2000 and explicit permission. Denial must not query vendor service. Grant using UI; inspect descriptor only. Root or other UID must be rejected. Binder present is not physical control.
+4. Revoke permission, stop/restart Shizuku, return to activity, rotate screen; validate UI invalidation and repeat. If inspection fails, record ERROR without bypass. No arbitrary shell/transaction scan.
+5. LED test is disabled in TUR002. Do not send a color command until exact firmware, own authorized caller, inherent bounded timeout, safe stop and restore evidence exist; review prior to any supervised test. Common untimed scene is ineligible. No rapid flash, root, firmware change, persistent settings write. Physical acceptance NOT_RUN.

@@ -1,8 +1,6 @@
-# EMBASIC RGB Studio — TUR 001
-Version 0.1.0-dev. Research and original Android project scaffold, no live LED access, no APK included. No network permissions, root, vendor calls, flashing modes or background services in this revision.
+# EMBASIC RGB Studio — TUR002
+Version 0.2.0-dev; original Android project. Read-only Shizuku diagnostic source, not yet Android-compiled. No physical write transport, no flashing, no root, no internet permission, no APK.
 
-## Build (not yet validated)
-JDK 17, Android SDK platform 36, build-tools 36.0.0 and Gradle 8.13. Run `gradle :core:hardware:contractTest :app:lintDebug :app:assembleDebug`. Wrapper binary not supplied; Gradle CI provisions 8.13. In Android Studio open root settings. Dependencies are pinned candidate versions; resolve and test in TUR002. Local JVM tests: `bash scripts/test-core.sh` (requires kotlinc and Java).
+Build in trusted environment with JDK 17, Gradle 8.13, Android SDK platform 36, build-tools 36.0.0. Run `gradle --no-daemon :core:hardware:contractTest :app:lintDebug :app:assembleDebug`. Gradle wrapper not included; CI provisions 8.13. Local JVM tests: `bash scripts/test-core.sh`. No remote CI run; no dependency resolution or Android build evidence.
 
-## State
-Read PROJECT_STATE.json, docs/HARDWARE.md, docs/DEVICE_ACCEPTANCE.md, docs/RISKS.md and AGENTS.md. Never claim simulation or JVM tests as device proof. No license selected for publication. No remote repository created.
+Read PROJECT_STATE.json, docs/TUR002_RESEARCH.md, docs/TUR002_DEVICE_PROTOCOL.md, docs/TUR002_REPORT.md and AGENTS.md. All prior TUR001 evidence remains in Git and docs. No final distribution license or release approval.

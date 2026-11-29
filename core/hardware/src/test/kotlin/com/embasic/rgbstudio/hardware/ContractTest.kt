@@ -19,5 +19,37 @@ fun main() {
     test("independent colors denied in initial probe") { check(!ProbePolicy.allows(valid.copy(second=b), true, true, true)) }
     test("excess brightness denied") { check(!ProbePolicy.allows(valid.copy(brightness=21), true, true, true)) }
     test("excess duration denied") { check(!ProbePolicy.allows(valid.copy(durationMs=1001), true, true, true)) }
+    val d = DeviceIdentity("Xiaomi", "POCO", "2602BPC18G", "dash", 36, "build/fingerprint", "OS", "build")
+    val candidate = DeviceMatch.TARGET_CANDIDATE
+    val authorized = Privilege.ADB_AUTHORIZED
+    val snapshot = DiagnosticSnapshot(candidate, authorized, BinderState.PRESENT_UNVERIFIED)
+    test("global model candidate") { check(DeviceMatcher.classify(d) == candidate) }
+    test("marketing name candidate") { check(DeviceMatcher.classify(d.copy(model="POCO X8 Pro Max")) == candidate) }
+    test("China variant candidate only") { check(DeviceMatcher.classify(d.copy(model="Redmi Turbo 5 Max", brand="Redmi")) == candidate) }
+    test("Android 17 candidate not verified") { check(DeviceMatcher.classify(d.copy(sdk=37)) == candidate) }
+    test("sibling not target") { check(DeviceMatcher.classify(d.copy(device="klee")) == DeviceMatch.SIBLING_ONLY) }
+    test("wrong codename rejected") { check(DeviceMatcher.classify(d.copy(device="other")) == DeviceMatch.UNKNOWN) }
+    test("wrong manufacturer rejected") { check(DeviceMatcher.classify(d.copy(manufacturer="other")) == DeviceMatch.UNKNOWN) }
+    test("wrong model rejected") { check(DeviceMatcher.classify(d.copy(model="other")) == DeviceMatch.UNKNOWN) }
+    test("empty fingerprint rejected") { check(DeviceMatcher.classify(d.copy(fingerprint="")) == DeviceMatch.UNKNOWN) }
+    test("old Android rejected") { check(DeviceMatcher.classify(d.copy(sdk=35)) == DeviceMatch.UNKNOWN) }
+    test("offline privilege") { check(PrivilegePolicy.classify(false,2000,true)==Privilege.OFFLINE) }
+    test("root rejected even if granted") { check(PrivilegePolicy.classify(true,0,true)==Privilege.ROOT_REJECTED) }
+    test("other UID rejected") { check(PrivilegePolicy.classify(true,1000,true)==Privilege.OTHER_UID) }
+    test("unknown UID rejected") { check(PrivilegePolicy.classify(true,null,true)==Privilege.ERROR) }
+    test("ADB denied") { check(PrivilegePolicy.classify(true,2000,false)==Privilege.DENIED) }
+    test("ADB authorized") { check(PrivilegePolicy.classify(true,2000,true)==authorized) }
+    test("inspection requires candidate and ADB") { check(mayInspect(candidate,authorized)); check(!mayInspect(candidate,Privilege.DENIED)); check(!mayInspect(DeviceMatch.SIBLING_ONLY,authorized)) }
+    test("missing binder") { check(classifyBinder(false,false,null)==BinderState.MISSING) }
+    test("dead binder") { check(classifyBinder(true,false,LIGHTS_DESCRIPTOR)==BinderState.DEAD) }
+    test("wrong binder descriptor") { check(classifyBinder(true,true,"other")==BinderState.DESCRIPTOR_MISMATCH) }
+    test("present binder is not hardware proof") { check(classifyBinder(true,true,LIGHTS_DESCRIPTOR)==BinderState.PRESENT_UNVERIFIED) }
+    test("all physical evidence defaults blocked") { val b=StaticProbeGate.blockers(snapshot,valid,true,true); check(b.containsAll(setOf(ProbeBlock.FIRMWARE_UNVERIFIED,ProbeBlock.CALLER_UNVERIFIED,ProbeBlock.TIMEOUT_UNVERIFIED,ProbeBlock.STOP_UNVERIFIED,ProbeBlock.RESTORE_UNVERIFIED,ProbeBlock.TRANSPORT_DISABLED))) }
+    test("even asserted evidence never unlocks transport") { check(StaticProbeGate.blockers(snapshot,valid,true,true,ProbeEvidence(true,true,true,true,true))==setOf(ProbeBlock.TRANSPORT_DISABLED)) }
+    test("unsafe thermal and battery block") { val b=StaticProbeGate.blockers(snapshot,valid,false,false); check(ProbeBlock.THERMAL in b && ProbeBlock.BATTERY in b) }
+    test("black probe rejected") { check(ProbeBlock.FRAME in StaticProbeGate.blockers(snapshot,Frame(Rgb.OFF,Rgb.OFF,20,1000),true,true)) }
+    test("split probe rejected") { check(ProbeBlock.FRAME in StaticProbeGate.blockers(snapshot,valid.copy(second=b),true,true)) }
+    test("read only backend cannot write") { check(ReadOnlyHardwareBackend().apply(valid)==Outcome.REJECTED) }
+    test("read only backend cannot assert off") { check(ReadOnlyHardwareBackend().stop()==Outcome.UNAVAILABLE && !ReadOnlyHardwareBackend().capabilities.physicalVerified) }
     println("TOTAL $count PASS; JVM ONLY")
 }
