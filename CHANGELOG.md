@@ -12,3 +12,7 @@ Original Kotlin capability contract, static simulation, no-op unsupported backen
 ## 0.4.0-dev / TUR004
 - Original symbolic Morse/SOS, static Beacon/Amber/Locator/Solid/Dual storyboards, bounded steady simulation.
 - 28 new JVM checks; 76 regressions passed; Android and hardware not verified.
+
+## 0.5.0-dev / TUR005
+- 40 master-plan catalog identifiers with bilingual labels, 30 manual static palettes, 2 symbolic and 8 deferred. No playback or physical control.
+- 104 regressions + 38 new JVM catalog tests pass. Android and remote CI blocked; physical verification pending.

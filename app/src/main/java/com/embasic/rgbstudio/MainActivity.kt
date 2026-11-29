@@ -58,8 +58,8 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("EMBASIC RGB Studio", style = MaterialTheme.typography.headlineMedium)
-                        Text("TUR 004 · v0.4.0-dev")
-                        Text("SOS / Morse: symbolic only · No physical playback")
+                        Text("TUR 005 · v0.5.0-dev")
+                        Text("40 candidate modes · Static catalog only · No physical playback")
                         Text("Salt okunur tanılama / Read-only diagnostics")
                         Text("Model: ${id.model} · ${id.device} · API ${id.sdk}")
                         Text("Build: ${id.display}\nIncremental: ${id.incremental}\nFingerprint: ${id.fingerprint}")

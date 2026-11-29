@@ -11,3 +11,8 @@ tasks.register<JavaExec>("signalTest") {
     classpath = sourceSets["test"].runtimeClasspath
     mainClass.set("com.embasic.rgbstudio.animation.SignalTestKt")
 }
+tasks.register<JavaExec>("catalogTest") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.embasic.rgbstudio.animation.CatalogTestKt")
+}
