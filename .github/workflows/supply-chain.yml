@@ -1,0 +1,196 @@
+name: ERS supply chain evidence (not release)
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev/tur021-supply-chain]
+  pull_request:
+    branches: [dev/tur019-ci]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Exact HEAD
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify and install Gradle 8.13
+        run: |
+          gradle_bin=$(bash scripts/prepare-gradle.sh)
+          echo "$gradle_bin" >> "$GITHUB_PATH"
+      - name: Install verified Android command-line tools and SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Official Android Developers Linux archive, pinned build and SHA-256.
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$sdk" && -d /usr/local/lib/android/sdk ]]; then
+            sdk=/usr/local/lib/android/sdk
+          fi
+          sdk="${sdk:-$RUNNER_TEMP/ers-android-sdk}"
+          temp=$(mktemp -d "$RUNNER_TEMP/ers-sdk.XXXXXXXX")
+          trap 'rm -rf -- "$temp"' EXIT
+          archive="$temp/commandlinetools-linux-15859902_latest.zip"
+          curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 300 --output "$archive" "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip"
+          printf '%s  %s\n' '4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583' "$archive" | sha256sum --check --strict
+          unzip -q "$archive" -d "$temp"
+          mkdir -p "$sdk/cmdline-tools"
+          tools="$sdk/cmdline-tools/ers-15859902"
+          test ! -e "$tools"
+          mv "$temp/cmdline-tools" "$tools"
+          test -x "$tools/bin/sdkmanager"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          "$tools/bin/sdkmanager" --sdk_root="$sdk" --version
+          # Use only pre-accepted SDK licenses on this authorized CI host.
+          # A missing license must stop the diagnostic build, not be bypassed.
+          "$tools/bin/sdkmanager" --sdk_root="$sdk" --install 'platforms;android-36' 'build-tools;36.0.0' </dev/null
+          test -f "$sdk/platforms/android-36/android.jar"
+          test -x "$sdk/build-tools/36.0.0/apksigner"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          printf '%s\n' "$tools/bin" >> "$GITHUB_PATH"
+      - name: Record toolchain versions
+        run: |
+          java -version
+          gradle --version
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+      - name: Resolve runtime graph and generate review candidates
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p supply-evidence
+          git rev-parse HEAD > supply-evidence/HEAD.txt
+          cat > "$RUNNER_TEMP/ers-audit.init.gradle" <<'ERS_GRADLE'
+          import groovy.json.JsonOutput
+          import java.security.MessageDigest
+          import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+          import org.gradle.api.artifacts.result.ResolvedDependencyResult
+          import org.gradle.maven.MavenModule
+          import org.gradle.maven.MavenPomArtifact
+          
+          gradle.projectsEvaluated {
+              def app = gradle.rootProject.project(':app')
+              def cfg = app.configurations.getByName('debugRuntimeClasspath')
+              cfg.resolutionStrategy.activateDependencyLocking()
+              app.tasks.register('ersDependencyEvidence') {
+                  dependsOn(cfg.buildDependencies)
+                  doLast {
+                      def out = new File(gradle.rootProject.projectDir, 'supply-evidence')
+                      out.mkdirs()
+                      def sha256 = { File file ->
+                          def md = MessageDigest.getInstance('SHA-256')
+                          file.withInputStream { stream ->
+                              byte[] buf = new byte[65536]
+                              int n
+                              while ((n = stream.read(buf)) != -1) md.update(buf, 0, n)
+                          }
+                          md.digest().encodeHex().toString()
+                      }
+                      def graph = cfg.incoming.resolutionResult
+                      def root = graph.root
+                      def components = graph.allComponents.toList().sort { it.id.displayName }
+                      def edges = []
+                      components.each { c ->
+                          c.dependencies.each { d ->
+                              if (!(d instanceof ResolvedDependencyResult)) throw new GradleException("Unresolved dependency: " + d.requested.displayName)
+                              edges.add([from:c.id.displayName, to:d.selected.id.displayName, requested:d.requested.displayName, constraint:d.constraint])
+                          }
+                      }
+                      def artifacts = cfg.incoming.artifacts.artifacts.collect { a ->
+                          [component:a.id.componentIdentifier.displayName, name:a.file.name, size:a.file.length(), sha256:sha256(a.file)]
+                      }.sort { it.component + ':' + it.name }
+                      def ids = components.collect { it.id }.findAll { it instanceof ModuleComponentIdentifier }
+                      def metadata = [:]
+                      def pomDir = new File(out, 'poms'); pomDir.mkdirs()
+                      if (!ids.isEmpty()) {
+                          def query = app.dependencies.createArtifactResolutionQuery().forComponents(ids).withArtifacts(MavenModule, MavenPomArtifact).execute()
+                          query.resolvedComponents.each { comp ->
+                              def poms = comp.getArtifacts(MavenPomArtifact)
+                              poms.each { pom ->
+                                  if (pom instanceof org.gradle.api.artifacts.result.ResolvedArtifactResult) {
+                                      def id = comp.id
+                                      def name = sha256(pom.file) + '.pom'
+                                      new File(pomDir,name).bytes = pom.file.bytes
+                                      metadata[id.displayName] = [file:name, sha256:sha256(pom.file)]
+                                  }
+                              }
+                          }
+                      }
+                      def rows = components.collect { c ->
+                          def id = c.id
+                          id instanceof ModuleComponentIdentifier ?
+                            [id:id.displayName, group:id.group, name:id.module, version:id.version, kind:'module', pom:metadata[id.displayName]] :
+                            [id:id.displayName, name:id.displayName, kind:'project']
+                      }
+                      new File(out,'resolved-graph.json').text = JsonOutput.prettyPrint(JsonOutput.toJson([configuration:cfg.name, root:root.id.displayName, components:rows, edges:edges, artifacts:artifacts]))
+                      println "ERS_EVIDENCE components=" + rows.size() + " artifacts=" + artifacts.size() + " poms=" + metadata.size()
+                  }
+              }
+          }
+          ERS_GRADLE
+          gradle --no-daemon --console=plain -I "$RUNNER_TEMP/ers-audit.init.gradle" --write-locks --write-verification-metadata sha256 :app:ersDependencyEvidence
+          test -s app/gradle.lockfile
+          test -s gradle/verification-metadata.xml
+          cp app/gradle.lockfile supply-evidence/runtime-lock-candidate.txt
+          cp gradle/verification-metadata.xml supply-evidence/verification-metadata-CANDIDATE.xml
+          cat > "$RUNNER_TEMP/ers-sbom.py" <<'ERS_PY'
+          import json, pathlib, xml.etree.ElementTree as ET, urllib.parse
+          out=pathlib.Path('supply-evidence')
+          g=json.loads((out/'resolved-graph.json').read_text())
+          refs={c['id']:c['id'] for c in g['components']}
+          bom=[]
+          licenses=[]
+          for c in g['components']:
+              if c['id']==g['root']: continue
+              row={'type':'library','bom-ref':refs[c['id']],'name':c['name']}
+              if c['kind']=='module':
+                  row.update(group=c['group'],version=c['version'],purl='pkg:maven/'+urllib.parse.quote(c['group'],safe='.')+'/'+urllib.parse.quote(c['name'],safe='')+'@'+urllib.parse.quote(c['version'],safe=''))
+                  decl=[]
+                  if c.get('pom'):
+                      p=ET.parse(out/'poms'/c['pom']['file']).getroot()
+                      for lic in p.findall('./{*}licenses/{*}license'):
+                          name=lic.findtext('{*}name')
+                          url=lic.findtext('{*}url')
+                          if name: decl.append({'name':name,'url':url})
+                  licenses.append({'component':c['id'],'declared':decl,'status':'DECLARED_UNREVIEWED' if decl else 'MISSING_OR_INHERITED'})
+                  if decl: row['licenses']=[{'license':{'name':x['name'],**({'url':x['url']} if x['url'] else {})}} for x in decl]
+              row['properties']=[{'name':'ers:resolved-artifact:sha256:'+a['name'],'value':a['sha256']} for a in g['artifacts'] if a['component']==c['id']]
+              bom.append(row)
+          deps={k:set() for k in refs}
+          for e in g['edges']: deps[e['from']].add(e['to'])
+          doc={'bomFormat':'CycloneDX','specVersion':'1.6','version':1,'metadata':{'component':{'type':'application','bom-ref':g['root'],'name':'Embasic RGB Studio','version':'0.10.0-dev'},'properties':[{'name':'ers:scope','value':'debugRuntimeClasspath; observed resolution; not packaged-byte coverage or approved supply chain'}]},'components':bom,'dependencies':[{'ref':k,'dependsOn':sorted(v)} for k,v in sorted(deps.items())]}
+          (out/'runtime-sbom.cdx.json').write_text(json.dumps(doc,indent=2)+'\n')
+          (out/'license-candidates.json').write_text(json.dumps(licenses,indent=2)+'\n')
+          print('ERS_SBOM',len(bom),'LICENSE_DECLARED',sum(bool(x['declared']) for x in licenses),'LICENSE_MISSING_OR_INHERITED',sum(not x['declared'] for x in licenses))
+          ERS_PY
+          python3 "$RUNNER_TEMP/ers-sbom.py"
+      - name: Generate and verify official Wrapper candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --console=plain wrapper --gradle-version 8.13 --distribution-type bin --gradle-distribution-sha256-sum 20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78
+          printf '%s  %s\n' '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f' gradle/wrapper/gradle-wrapper.jar | sha256sum --check --strict
+          grep -Fx 'distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78' gradle/wrapper/gradle-wrapper.properties
+          mkdir -p supply-evidence/wrapper/gradle/wrapper
+          cp gradlew gradlew.bat supply-evidence/wrapper/
+          cp gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties supply-evidence/wrapper/gradle/wrapper/
+          printf '%s\n' 'REVIEW_CANDIDATES_ONLY: observed hashes, no trust or distribution approval' > supply-evidence/STATUS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: ers-supply-chain-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: supply-evidence/
+          if-no-files-found: error
+          retention-days: 7
