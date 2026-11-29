@@ -11,5 +11,8 @@ Original Kotlin `core:animation`; `bash scripts/test-core.sh` and `bash scripts/
 ## TUR004 symbolic signals
 `SignalModels.kt` adds SOS/Morse symbolic timelines, five static storyboards, and one-frame steady simulation queues. No flashing renderer or physical transport. Run `bash scripts/test-signals.sh` or `gradle :core:animation:signalTest`. See docs/TUR004_REPORT.md. Android/CI remain BLOCKED.
 
-## TUR005 effect catalog — current version 0.5.0-dev
+## TUR005 effect catalog — historical version 0.5.0-dev
 40 stable candidate IDs, 30 manual-only static palettes, 2 symbolic models and 8 deferred entries. No auto-play or hardware adapter. The earlier Solid RGB steady utility remains separate from the forty IDs. `bash scripts/test-catalog.sh` or `gradle :core:animation:catalogTest` runs catalog tests. See `docs/TUR005_CATALOG.md` and `docs/TUR005_REPORT.md`. Android UI currently remains a read-only diagnostics screen; no APK or physical verification.
+
+## TUR006 — current version 0.6.0-dev
+Compose source has five destinations (Automation is a placeholder), manual gallery and independent preview, symbolic SOS/Morse, Solid RGB, TR/EN and AMOLED/Dark/Light. Language/theme stored in private preferences. No physical writes, fast flash or auto-play. Run `bash scripts/test-studio.sh` for all JVM regressions; CI adds `:core:animation:studioUiTest`. Android rendering, accessibility and device acceptance remain NOT_RUN. See docs/TUR006_UI_ACCEPTANCE.md and docs/TUR006_REPORT.md.

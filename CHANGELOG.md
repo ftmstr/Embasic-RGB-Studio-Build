@@ -16,3 +16,7 @@ Original Kotlin capability contract, static simulation, no-op unsupported backen
 ## 0.5.0-dev / TUR005
 - 40 master-plan catalog identifiers with bilingual labels, 30 manual static palettes, 2 symbolic and 8 deferred. No playback or physical control.
 - 104 regressions + 38 new JVM catalog tests pass. Android and remote CI blocked; physical verification pending.
+
+## 0.6.0-dev / TUR006
+- Compose Material 3 dashboard, static gallery, manual independent preview and Solid RGB, symbolic Morse, navigation, TR/EN and three themes; local language/theme preferences, read-only diagnostics, accessibility semantics.
+- 142 regression + 34 new JVM UI-state checks pass. Actual Android build, UI/accessibility acceptance and hardware remain unverified.
