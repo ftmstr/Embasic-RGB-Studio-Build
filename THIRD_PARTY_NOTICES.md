@@ -30,3 +30,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## TUR025 — Gradle Wrapper 8.13
+The four generated Wrapper files (gradlew, gradlew.bat, gradle/wrapper/gradle-wrapper.jar and gradle-wrapper.properties) are distributed as build tooling, separate from original GPL-3.0-only application code. Gradle launch scripts retain their original Apache-2.0 copyright and license headers. The exact Gradle v8.13.0 upstream LICENSE is retained in licenses/GRADLE-LICENSE.txt (source https://github.com/gradle/gradle/blob/073314332697ba45c16c0a0ce1891fa6794179ff/LICENSE). The generated files are from the verified Gradle 8.13 distribution; three separate generated sets match byte-for-byte. The Wrapper JAR SHA-256 is 81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f. A root NOTICE file was not found at that upstream tag; this is not a conclusion that all distribution obligations are satisfied. The complete third-party APK and build-tool license/NOTICE review remains pending. Historical dependency statements above are retained as historical records, not current resolution status.
