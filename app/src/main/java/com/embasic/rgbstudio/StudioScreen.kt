@@ -63,7 +63,7 @@ private fun StudioTheme.scheme()=when(this){
         }}){padding->
             key(page){Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
                 Text(stringResource(R.string.app_name),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineMedium)
-                Text("V0.9.0-dev · ${l.page(page)}",style=MaterialTheme.typography.labelLarge)
+                Text("V${BuildConfig.VERSION_NAME} · ${l.page(page)}",style=MaterialTheme.typography.labelLarge)
                 when(page){
                     StudioPage.HOME->{
                         Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
