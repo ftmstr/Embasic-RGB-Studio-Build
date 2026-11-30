@@ -1,0 +1,152 @@
+name: TUR028 independent runner evidence (not release)
+on:
+  pull_request:
+    branches: [dev/tur027-reproducible]
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Exact source provenance
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git diff --exit-code d9d0d10f4d45364ae6c502bfe519be5ecd6fcbf6 HEAD -- . ':!.github/workflows/tur028-cross-runner.yml'
+          mkdir -p audit-evidence
+          git rev-parse HEAD > audit-evidence/HEAD.txt
+          printf '%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$RUNNER_OS" "$RUNNER_ARCH" > audit-evidence/runner.txt
+          cat /etc/os-release >> audit-evidence/runner.txt
+      - uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install verified Android command-line tools and SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Official Android Developers Linux archive, pinned build and SHA-256.
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$sdk" && -d /usr/local/lib/android/sdk ]]; then
+            sdk=/usr/local/lib/android/sdk
+          fi
+          sdk="${sdk:-$RUNNER_TEMP/ers-android-sdk}"
+          temp=$(mktemp -d "$RUNNER_TEMP/ers-sdk.XXXXXXXX")
+          trap 'rm -rf -- "$temp"' EXIT
+          archive="$temp/commandlinetools-linux-15859902_latest.zip"
+          curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 300 --output "$archive" "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip"
+          printf '%s  %s\n' '4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583' "$archive" | sha256sum --check --strict
+          unzip -q "$archive" -d "$temp"
+          mkdir -p "$sdk/cmdline-tools"
+          tools="$sdk/cmdline-tools/ers-15859902"
+          test ! -e "$tools"
+          mv "$temp/cmdline-tools" "$tools"
+          test -x "$tools/bin/sdkmanager"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          "$tools/bin/sdkmanager" --sdk_root="$sdk" --version
+          # Use only pre-accepted SDK licenses on this authorized CI host.
+          # A missing license must stop the diagnostic build, not be bypassed.
+          "$tools/bin/sdkmanager" --sdk_root="$sdk" --install 'platforms;android-36' 'build-tools;36.0.0' </dev/null
+          test -f "$sdk/platforms/android-36/android.jar"
+          test -x "$sdk/build-tools/36.0.0/apksigner"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          printf '%s\n' "$tools/bin" >> "$GITHUB_PATH"
+      - name: Verify committed Wrapper bytes and executable mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git ls-files -s gradlew | cut -d' ' -f1)" = 100755
+          test -x gradlew
+          for f in gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties; do
+            test "$(git ls-files -s "$f" | cut -d' ' -f1)" = 100644
+          done
+          sha256sum --check --strict <<'HASHES'
+          734b3879d3501dce471cf0522d3bcbafe76873d9fc5129345b67fb43bd15e933  gradlew
+          57931b17dd228e5c24dac90e815d0bf82477e831a4618dfab4136f5446b42a9f  gradlew.bat
+          81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  gradle/wrapper/gradle-wrapper.jar
+          c040b6ef2fb893ff5beea5a281614f2848f1c3996a7886f650b713f8240656a2  gradle/wrapper/gradle-wrapper.properties
+          HASHES
+          test "$(git hash-object licenses/GRADLE-LICENSE.txt)" = 7cf0e053a08e1d98601c657ad95b161142b56fd4
+          grep -Fx 'distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78' gradle/wrapper/gradle-wrapper.properties
+          mkdir -p audit-evidence
+          git ls-files -s gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties > audit-evidence/wrapper-modes.txt
+          sha256sum gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties > audit-evidence/wrapper-sha256.txt
+          home=$(mktemp -d "$RUNNER_TEMP/ers-wrapper-home.XXXXXXXX")
+          GRADLE_USER_HOME="$home" ./gradlew --version | tee audit-evidence/wrapper-version.txt
+          grep -Fx 'Gradle 8.13' audit-evidence/wrapper-version.txt
+          printf 'GRADLE_USER_HOME=%s\n' "$home" >> "$GITHUB_ENV"
+      - name: Independent clean raw JAR build
+        run: |
+          set -euo pipefail
+          java -version 2> audit-evidence/java-version.txt
+          ./gradlew --no-daemon --console=plain :core:hardware:clean :core:animation:clean
+          ./gradlew --no-daemon --console=plain --no-build-cache --rerun-tasks :core:hardware:jar :core:animation:jar
+          mkdir -p audit-evidence/cross-runner
+          cp core/hardware/build/libs/hardware.jar core/animation/build/libs/animation.jar audit-evidence/cross-runner/
+          cd audit-evidence/cross-runner
+          sha256sum *.jar | tee SHA256SUMS.txt
+          sha256sum --check --strict <<'HASHES'
+          d9b6cda8a419569d2cbdb3f2485850b09b2cb0d3f60735a0eb08192662f7978b  hardware.jar
+          ac61796515bd5346b04bb5b349010285b14ba8b6261eca720e41dc8262ac78be  animation.jar
+          HASHES
+          echo CROSS_RUN_RAW_SHA_MATCH_2_OF_2
+      - name: Historical publisher and license observations
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=audit-evidence/publisher
+          mkdir -p "$out"
+          fetch() { curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 90 --max-filesize 2000000 --output "$2" "$1"; }
+          fp=1BD97A6A154E7810EE0BC832E2F38302C8075E3D
+          home=$(mktemp -d "$RUNNER_TEMP/ers-pgp.XXXXXXXX")
+          chmod 700 "$home"
+          trap 'rm -rf -- "$home"' EXIT
+          set +e
+          fetch https://gradle.org/keys/ "$out/official-keys.html"
+          fetch "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x$fp" "$out/historical-key.asc"
+          k=$?
+          fetch https://services.gradle.org/distributions/gradle-8.13-wrapper.jar.asc "$out/wrapper.asc"
+          s=$?
+          printf 'key_fetch=%s\nsignature_fetch=%s\n' "$k" "$s" > "$out/status.txt"
+          if [[ "$k" = 0 && "$s" = 0 ]]; then
+            gpg --batch --no-auto-key-retrieve --homedir "$home" --import "$out/historical-key.asc" > "$out/import.txt" 2>&1
+            i=$?
+            gpg --batch --homedir "$home" --with-colons --fingerprint --list-keys > "$out/fingerprints.txt" 2>&1
+            if [[ "$i" = 0 ]] && grep -Fq ":$fp:" "$out/fingerprints.txt" && grep -q '^pub:r:' "$out/fingerprints.txt"; then
+              gpg --batch --no-auto-key-retrieve --homedir "$home" --status-fd 1 --verify "$out/wrapper.asc" gradle/wrapper/gradle-wrapper.jar > "$out/verify.status" 2> "$out/verify.stderr"
+              printf 'gpg_verify_exit=%s\n' "$?" >> "$out/status.txt"
+            else
+              echo BLOCKED_KEY_IDENTITY_OR_REVOCATION >> "$out/status.txt"
+            fi
+          fi
+          for name in COPYING LICENSE NOTICE; do
+            fetch "https://raw.githubusercontent.com/google/guava/a35bfd9ea855539354b783ee74839e384f7af98a/$name" "$out/guava-$name"
+            printf 'guava_%s_fetch=%s\n' "$name" "$?" >> "$out/status.txt"
+          done
+          set -e
+          find "$out" -maxdepth 1 -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > "$out/SHA256SUMS.txt"
+          cat "$out/status.txt"
+          echo REVIEW_ONLY_NO_TRUST_OVERRIDE_NO_ENFORCEMENT
+      - name: Observable settings and buildscript inventory
+        if: always()
+        run: |
+          mkdir -p audit-evidence/settings
+          for f in settings.gradle.kts build.gradle.kts app/build.gradle.kts core/hardware/build.gradle.kts core/animation/build.gradle.kts; do
+            git ls-files -s "$f" >> audit-evidence/settings/git-index.txt
+            sha256sum "$f" >> audit-evidence/settings/sha256.txt
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ers-tur028-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: audit-evidence/
+          if-no-files-found: error
+          retention-days: 7
