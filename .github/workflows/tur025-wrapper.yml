@@ -120,7 +120,8 @@ jobs:
           import json,pathlib,datetime,importlib.metadata,xml.etree.ElementTree as ET
           from jsonschema import Draft7Validator, ValidationError
           from referencing import Registry, Resource
-          from referencing.exceptions import NoSuchResource
+          from referencing.exceptions import NoSuchResource, Unresolvable
+          from jsonschema.exceptions import _WrappedReferencingError
           import copy
           out=pathlib.Path('audit-evidence')
           schemas=out/'schemas'
@@ -138,12 +139,12 @@ jobs:
               Draft7Validator.check_schema(schema)
               Draft7Validator(schema,registry=registry).validate(doc)
           negatives=[]
-          def rejected(label,fn):
+          def rejected(label,fn,expected):
               try: fn()
-              except Exception as e:
+              except expected as e:
                   negatives.append({'test':label,'status':'PASS','exception':type(e).__name__})
               else: raise AssertionError('Negative test unexpectedly accepted: '+label)
-          rejected('unpinned remote schema',lambda: validate({'$schema':'http://json-schema.org/draft-07/schema#','$ref':'https://example.invalid/unpinned.json'},{}))
+          rejected('unpinned remote schema',lambda: validate({'$schema':'http://json-schema.org/draft-07/schema#','$ref':'https://example.invalid/unpinned.json'},{}),(_WrappedReferencingError,Unresolvable))
           def check_pairs(actual,expected):
               if actual != expected: raise ValueError('dependency pair mismatch')
 
@@ -183,13 +184,18 @@ jobs:
               check_pairs(cdx_pairs,pairs)
               check_pairs(spdx_pairs,{(ids[s],ids[t]) for s,t in pairs})
               bad=copy.deepcopy(bom); bad['bomFormat']='invalid'
-              rejected(g['configuration']+' invalid CycloneDX',lambda:validate(cdx,bad))
-              badsp=copy.deepcopy(doc); badsp['SPDXID']='invalid'
-              rejected(g['configuration']+' invalid SPDX',lambda:validate(spdx,badsp))
+              rejected(g['configuration']+' invalid CycloneDX',lambda:validate(cdx,bad),ValidationError)
+              badsp=copy.deepcopy(doc); del badsp['SPDXID']
+              rejected(g['configuration']+' invalid SPDX',lambda:validate(spdx,badsp),ValidationError)
+              def check_document_id(d):
+                  if d.get('SPDXID') != 'SPDXRef-DOCUMENT': raise ValueError('invalid SPDX document identity')
+              check_document_id(doc)
+              wrong_id=copy.deepcopy(doc); wrong_id['SPDXID']='invalid'
+              rejected(g['configuration']+' invalid SPDX document identity',lambda:check_document_id(wrong_id),ValueError)
               only=cons-pairs
               assert only
-              rejected(g['configuration']+' constraint-only insertion',lambda:check_pairs(pairs|{next(iter(only))},pairs))
-              rejected(g['configuration']+' dangling graph ref',lambda:check_pairs(pairs|{(root,'missing-ref')},pairs))
+              rejected(g['configuration']+' constraint-only insertion',lambda:check_pairs(pairs|{next(iter(only))},pairs),ValueError)
+              rejected(g['configuration']+' dangling graph ref',lambda:check_pairs(pairs|{(root,'missing-ref')},pairs),ValueError)
               (out/(g['configuration']+'.cdx.json')).write_text(json.dumps(bom,indent=2)+'\n')
               (out/(g['configuration']+'.spdx.json')).write_text(json.dumps(doc,indent=2)+'\n')
               summary.append({'configuration':g['configuration'],'nodes':len(nodes),'artifacts':len(g['artifacts']),'raw_edges':len(edges),'constraint_raw':sum(k for s,t,k in edges),'nonconstraint_pairs':len(pairs),'constraint_only_pairs':len(cons-pairs),'schema_cdx':'PASS','schema_spdx':'PASS'})
