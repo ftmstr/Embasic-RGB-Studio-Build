@@ -1,0 +1,191 @@
+name: TUR029 provenance scope (not release)
+on:
+  pull_request:
+    branches: [dev/tur028-cross-runner]
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact source and raw Wrapper evidence
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git diff --exit-code 85efb4307ba62e0f43fbf41dcf9e90c907a6e6a9 HEAD -- . ':!.github/workflows/tur029-provenance.yml'
+          mkdir -p audit-evidence/raw
+          git rev-parse HEAD > audit-evidence/HEAD.txt
+          echo '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c
+          cp gradle/wrapper/gradle-wrapper.jar audit-evidence/raw/
+      - uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install verified Android command-line tools and SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Official Android Developers Linux archive, pinned build and SHA-256.
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$sdk" && -d /usr/local/lib/android/sdk ]]; then
+            sdk=/usr/local/lib/android/sdk
+          fi
+          sdk="${sdk:-$RUNNER_TEMP/ers-android-sdk}"
+          temp=$(mktemp -d "$RUNNER_TEMP/ers-sdk.XXXXXXXX")
+          trap 'rm -rf -- "$temp"' EXIT
+          archive="$temp/commandlinetools-linux-15859902_latest.zip"
+          curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 300 --output "$archive" "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip"
+          printf '%s  %s\n' '4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583' "$archive" | sha256sum --check --strict
+          unzip -q "$archive" -d "$temp"
+          mkdir -p "$sdk/cmdline-tools"
+          tools="$sdk/cmdline-tools/ers-15859902"
+          test ! -e "$tools"
+          mv "$temp/cmdline-tools" "$tools"
+          test -x "$tools/bin/sdkmanager"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          "$tools/bin/sdkmanager" --sdk_root="$sdk" --version
+          # Use only pre-accepted SDK licenses on this authorized CI host.
+          # A missing license must stop the diagnostic build, not be bypassed.
+          "$tools/bin/sdkmanager" --sdk_root="$sdk" --install 'platforms;android-36' 'build-tools;36.0.0' </dev/null
+          test -f "$sdk/platforms/android-36/android.jar"
+          test -x "$sdk/build-tools/36.0.0/apksigner"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          printf '%s\n' "$tools/bin" >> "$GITHUB_PATH"
+      - name: Verify committed Wrapper bytes and executable mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git ls-files -s gradlew | cut -d' ' -f1)" = 100755
+          test -x gradlew
+          for f in gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties; do
+            test "$(git ls-files -s "$f" | cut -d' ' -f1)" = 100644
+          done
+          sha256sum --check --strict <<'HASHES'
+          734b3879d3501dce471cf0522d3bcbafe76873d9fc5129345b67fb43bd15e933  gradlew
+          57931b17dd228e5c24dac90e815d0bf82477e831a4618dfab4136f5446b42a9f  gradlew.bat
+          81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  gradle/wrapper/gradle-wrapper.jar
+          c040b6ef2fb893ff5beea5a281614f2848f1c3996a7886f650b713f8240656a2  gradle/wrapper/gradle-wrapper.properties
+          HASHES
+          test "$(git hash-object licenses/GRADLE-LICENSE.txt)" = 7cf0e053a08e1d98601c657ad95b161142b56fd4
+          grep -Fx 'distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78' gradle/wrapper/gradle-wrapper.properties
+          mkdir -p audit-evidence
+          git ls-files -s gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties > audit-evidence/wrapper-modes.txt
+          sha256sum gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties > audit-evidence/wrapper-sha256.txt
+          home=$(mktemp -d "$RUNNER_TEMP/ers-wrapper-home.XXXXXXXX")
+          GRADLE_USER_HOME="$home" ./gradlew --version | tee audit-evidence/wrapper-version.txt
+          grep -Fx 'Gradle 8.13' audit-evidence/wrapper-version.txt
+          printf 'GRADLE_USER_HOME=%s\n' "$home" >> "$GITHUB_ENV"
+      - name: Guava module and distribution evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=audit-evidence/guava
+          mkdir -p "$out"
+          fetch() { curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 90 --max-filesize 5000000 --output "$2" "$1"; }
+          central=https://repo.maven.apache.org/maven2/com/google/guava/listenablefuture/1.0
+          set +e
+          for suffix in .jar -sources.jar .pom; do
+            fetch "$central/listenablefuture-1.0$suffix" "$out/listenablefuture-1.0$suffix"
+            printf '%s %s\n' "$suffix" "$?" >> "$out/fetch-status.txt"
+          done
+          fetch https://api.github.com/repos/google/guava/git/trees/a35bfd9ea855539354b783ee74839e384f7af98a?recursive=1 "$out/upstream-tree.json"
+          printf 'tree %s\n' "$?" >> "$out/fetch-status.txt"
+          set -e
+          python3 - <<'PY'
+          import json,pathlib,zipfile,hashlib
+          p=pathlib.Path('audit-evidence/guava')
+          rows=[]
+          for f in sorted(p.glob('*.jar')):
+            with zipfile.ZipFile(f) as z:
+              assert z.testzip() is None
+              rows.append({'file':f.name,'sha256':hashlib.sha256(f.read_bytes()).hexdigest(),'entries':z.namelist(),'notice_candidates':[n for n in z.namelist() if any(k in n.upper().split('/')[-1] for k in ('LICENSE','NOTICE','COPYING'))]})
+          tree=p/'upstream-tree.json'
+          result={'archives':rows,'scope':'observation only, no license conclusion'}
+          if tree.is_file():
+            t=json.loads(tree.read_text())
+            result['tree_truncated']=t.get('truncated')
+            result['upstream_notice_candidates']=[x for x in t.get('tree',[]) if any(k in x['path'].upper().split('/')[-1] for k in ('LICENSE','NOTICE','COPYING'))]
+          (p/'inventory.json').write_text(json.dumps(result,indent=2)+'\n')
+          PY
+      - name: Observe buildscript and settings without enabling locking
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/tur029.init.gradle" <<'GROOVY'
+          import groovy.json.JsonOutput
+          import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+          import org.gradle.api.artifacts.result.ResolvedArtifactResult
+          import org.gradle.api.artifacts.result.ResolvedDependencyResult
+          import org.gradle.maven.MavenModule
+          import org.gradle.maven.MavenPomArtifact
+          def settingsRef = null
+          gradle.settingsEvaluated { s -> settingsRef = s }
+          gradle.projectsEvaluated {
+            def root = gradle.rootProject
+            root.tasks.register('ersTur029Observe') {
+              doLast {
+                def out = new File(root.projectDir,'audit-evidence/build')
+                out.mkdirs()
+                def pomdir = new File(out,'poms'); pomdir.mkdirs()
+                def modules=[:]
+                def scopes=[]
+                def observe = { label, handler ->
+                  def row=[scope:label,status:'UNAVAILABLE']
+                  try {
+                    def cfg=handler.configurations.findByName('classpath')
+                    if(cfg!=null && cfg.canBeResolved) {
+                      def rr=cfg.incoming.resolutionResult
+                      row.components=rr.allComponents.collect { c ->
+                        if(c.id instanceof ModuleComponentIdentifier) modules[c.id.displayName]=c.id
+                        [id:c.id.displayName,dependencies:c.dependencies.collect { d ->
+                          d instanceof ResolvedDependencyResult ? [requested:d.requested.displayName,selected:d.selected.id.displayName,constraint:d.constraint] : [requested:d.requested.displayName,status:'UNRESOLVED']
+                        }]
+                      }
+                      row.artifacts=cfg.incoming.artifacts.artifacts.collect { a ->
+                        [component:a.id.componentIdentifier.displayName,file:a.file.name,sha256:java.security.MessageDigest.getInstance('SHA-256').digest(a.file.bytes).encodeHex().toString()]
+                      }
+                      row.status='OBSERVED'
+                    }
+                  } catch(Exception e) { row.status='BLOCKED'; row.error=e.class.name }
+                  scopes << row
+                }
+                if(settingsRef!=null) {
+                  try { observe('settings',settingsRef.buildscript) } catch(Exception e) { scopes << [scope:'settings',status:'BLOCKED',error:e.class.name] }
+                } else { scopes << [scope:'settings',status:'UNAVAILABLE'] }
+                root.allprojects.each { p -> observe(p.path,p.buildscript) }
+                def poms=modules.values().sort { it.displayName }.collect { id ->
+                  def row=[id:id.displayName,status:'MISSING']
+                  try {
+                    def q=root.dependencies.createArtifactResolutionQuery().forComponents(id).withArtifacts(MavenModule,MavenPomArtifact).execute()
+                    def files=q.resolvedComponents.collectMany { c -> c.getArtifacts(MavenPomArtifact).findAll { a -> a instanceof ResolvedArtifactResult } }
+                    if(files.size()==1) {
+                      def name=(id.group+'__'+id.module+'__'+id.version).replaceAll('[^A-Za-z0-9_.-]','_')+'.pom'
+                      def dest=new File(pomdir,name); dest.bytes=files[0].file.bytes
+                      row.status='OBSERVED'; row.file=name
+                      row.sha256=java.security.MessageDigest.getInstance('SHA-256').digest(dest.bytes).encodeHex().toString()
+                    }
+                  } catch(Exception e) { row.status='BLOCKED'; row.error=e.class.name }
+                  row
+                }
+                new File(out,'observations.json').text=JsonOutput.prettyPrint(JsonOutput.toJson([scope:'observable classpaths and direct POMs only; not complete provenance or settings/plugin closure',scopes:scopes,poms:poms]))
+                println('TUR029_OBSERVATION_WRITTEN')
+              }
+            }
+          }
+          GROOVY
+          ./gradlew --no-daemon --console=plain -I "$RUNNER_TEMP/tur029.init.gradle" ersTur029Observe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ers-tur029-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: audit-evidence/
+          if-no-files-found: error
+          retention-days: 7
