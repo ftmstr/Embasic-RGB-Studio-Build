@@ -1,0 +1,169 @@
+name: TUR024 scoped graph and SBOM schema evidence (not release)
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev/tur024-sbom]
+  pull_request:
+    branches: [dev/tur023-hardening]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Exact HEAD
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+      - uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify and install Gradle 8.13
+        run: |
+          gradle_bin=$(bash scripts/prepare-gradle.sh)
+          echo "$gradle_bin" >> "$GITHUB_PATH"
+      - name: Install verified Android command-line tools and SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Official Android Developers Linux archive, pinned build and SHA-256.
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$sdk" && -d /usr/local/lib/android/sdk ]]; then
+            sdk=/usr/local/lib/android/sdk
+          fi
+          sdk="${sdk:-$RUNNER_TEMP/ers-android-sdk}"
+          temp=$(mktemp -d "$RUNNER_TEMP/ers-sdk.XXXXXXXX")
+          trap 'rm -rf -- "$temp"' EXIT
+          archive="$temp/commandlinetools-linux-15859902_latest.zip"
+          curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 300 --output "$archive" "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip"
+          printf '%s  %s\n' '4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583' "$archive" | sha256sum --check --strict
+          unzip -q "$archive" -d "$temp"
+          mkdir -p "$sdk/cmdline-tools"
+          tools="$sdk/cmdline-tools/ers-15859902"
+          test ! -e "$tools"
+          mv "$temp/cmdline-tools" "$tools"
+          test -x "$tools/bin/sdkmanager"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          "$tools/bin/sdkmanager" --sdk_root="$sdk" --version
+          # Use only pre-accepted SDK licenses on this authorized CI host.
+          # A missing license must stop the diagnostic build, not be bypassed.
+          "$tools/bin/sdkmanager" --sdk_root="$sdk" --install 'platforms;android-36' 'build-tools;36.0.0' </dev/null
+          test -f "$sdk/platforms/android-36/android.jar"
+          test -x "$sdk/build-tools/36.0.0/apksigner"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          printf '%s\n' "$tools/bin" >> "$GITHUB_PATH"
+      - name: Record toolchain versions
+        run: |
+          java -version
+          gradle --version
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+      - name: Clean Wrapper candidate replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p diagnostic-evidence/wrapper/gradle/wrapper
+          gradle --no-daemon --console=plain wrapper --gradle-version 8.13 --distribution-type bin --gradle-distribution-sha256-sum 20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78
+          printf '%s  %s\n' '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f' gradle/wrapper/gradle-wrapper.jar | sha256sum --check --strict
+          grep -Fx 'distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78' gradle/wrapper/gradle-wrapper.properties
+          cp gradlew gradlew.bat diagnostic-evidence/wrapper/
+          cp gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties diagnostic-evidence/wrapper/gradle/wrapper/
+          home=$(mktemp -d "$RUNNER_TEMP/ers-wrapper-home.XXXXXXXX")
+          GRADLE_USER_HOME="$home" bash ./gradlew --version | tee diagnostic-evidence/wrapper-version.txt
+          grep -Fx 'Gradle 8.13' diagnostic-evidence/wrapper-version.txt
+          printf 'GRADLE_USER_HOME=%s\n' "$home" >> "$GITHUB_ENV"
+      - name: Resolve four graphs and observable buildscript classpaths
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit-evidence
+          git rev-parse HEAD > audit-evidence/HEAD.txt
+          bash ./gradlew --no-daemon --console=plain -I scripts/tur024-evidence.init.gradle :app:ersDependencyEvidence
+      - name: Validate candidate SBOMs with pinned official schemas
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit-evidence/schemas
+          fetch_schema() {
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 90 --max-filesize 2000000 --output "$2" "$1"
+            test "$(git hash-object "$2")" = "$3"
+          }
+          cdx=https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema
+          fetch_schema "$cdx/bom-1.6.schema.json" audit-evidence/schemas/bom-1.6.schema.json d52d4631b42c3c6370bc545e369611327ff6e1c8
+          fetch_schema "$cdx/spdx.schema.json" audit-evidence/schemas/spdx-cdx.schema.json d081ef979232166476cb25eb4e33edb1f6ba83da
+          fetch_schema "$cdx/jsf-0.82.schema.json" audit-evidence/schemas/jsf-0.82.schema.json f46bfb1e52731ad1280123ff3e2bd29bd18d4bc2
+          fetch_schema https://raw.githubusercontent.com/spdx/spdx-spec/aadf3b0b8dbbabdb4d880b0fc714255fea436ff7/schemas/spdx-schema.json audit-evidence/schemas/spdx-schema.json ee61e6686e885f8139c132647fd0b4f483b8fb81
+          python3 -c 'import jsonschema'
+          python3 - <<'PY'
+          import json,pathlib,datetime,importlib.metadata,xml.etree.ElementTree as ET
+          from jsonschema import Draft7Validator,RefResolver
+          out=pathlib.Path('audit-evidence')
+          schemas=out/'schemas'
+          load=lambda p:json.loads(p.read_text())
+          graphs=load(out/'resolved-graphs.json')
+          inv=load(out/'component-inventory.json')['components']
+          coords={f"{i['group']}:{i['name']}:{i['version']}":i for i in inv}
+          head=(out/'HEAD.txt').read_text().strip()
+          cdx=load(schemas/'bom-1.6.schema.json')
+          spdx=load(schemas/'spdx-schema.json')
+          store={s['$id']:s for s in [cdx,load(schemas/'spdx-cdx.schema.json'),load(schemas/'jsf-0.82.schema.json'),spdx]}
+          def deny(uri): raise ValueError('Unpinned schema reference: '+uri)
+          def validate(schema,doc):
+              Draft7Validator.check_schema(schema)
+              resolver=RefResolver.from_schema(schema,store=store,handlers={'http':deny,'https':deny,'file':deny})
+              Draft7Validator(schema,resolver=resolver).validate(doc)
+          summary=[]
+          for g in graphs:
+              nodes={c['id']:c for c in g['components']}
+              root=g['root']
+              assert root in nodes
+              edges=[(c['id'],d['selected'],d['constraint']) for c in nodes.values() for d in c['dependencies']]
+              assert all(t in nodes and isinstance(k,bool) for s,t,k in edges)
+              pairs={(s,t) for s,t,k in edges if not k}
+              cons={(s,t) for s,t,k in edges if k}
+              ids={n:'SPDXRef-Package-'+str(i) for i,n in enumerate(sorted(nodes))}
+              comps=[]; packs=[]
+              for n in sorted(nodes):
+                  co=coords.get(n)
+                  name=co['name'] if co else n
+                  version=co['version'] if co else None
+                  lic=[]
+                  if co and co.get('pom'):
+                      pom=ET.parse(out/'poms'/co['pom']).getroot()
+                      for e in pom.findall('./{*}licenses/{*}license'):
+                          if e.findtext('{*}name'): lic.append({'license':{'name':e.findtext('{*}name')}})
+                  comp={'type':'application' if n==root else 'library','bom-ref':n,'name':name}
+                  if version: comp.update(group=co['group'],version=version)
+                  if lic: comp['licenses']=lic
+                  if n==root: rootcomp=comp
+                  else: comps.append(comp)
+                  pkg={'SPDXID':ids[n],'name':name,'downloadLocation':'NOASSERTION','filesAnalyzed':False,'licenseConcluded':'NOASSERTION','licenseDeclared':'NOASSERTION','copyrightText':'NOASSERTION'}
+                  if version: pkg['versionInfo']=version
+                  packs.append(pkg)
+              bom={'bomFormat':'CycloneDX','specVersion':'1.6','version':1,'metadata':{'component':rootcomp,'properties':[{'name':'ers:scope','value':g['configuration']+'; selected graph; constraint-only edges excluded; not final package attribution'}]},'components':comps,'dependencies':[{'ref':n,'dependsOn':sorted(t for s,t in pairs if s==n)} for n in sorted(nodes)]}
+              doc={'spdxVersion':'SPDX-2.3','dataLicense':'CC0-1.0','SPDXID':'SPDXRef-DOCUMENT','name':'ERS '+g['configuration'],'documentNamespace':'https://github.com/ftmstr/Embasic-RGB-Studio-Build/sbom/'+head+'/'+g['configuration'],'creationInfo':{'created':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),'creators':['Tool: ERS-TUR024']},'packages':packs,'relationships':[{'spdxElementId':'SPDXRef-DOCUMENT','relationshipType':'DESCRIBES','relatedSpdxElement':ids[root]}]+[{'spdxElementId':ids[s],'relationshipType':'DEPENDS_ON','relatedSpdxElement':ids[t]} for s,t in sorted(pairs)]}
+              validate(cdx,bom);validate(spdx,doc)
+              (out/(g['configuration']+'.cdx.json')).write_text(json.dumps(bom,indent=2)+'\n')
+              (out/(g['configuration']+'.spdx.json')).write_text(json.dumps(doc,indent=2)+'\n')
+              summary.append({'configuration':g['configuration'],'nodes':len(nodes),'artifacts':len(g['artifacts']),'raw_edges':len(edges),'constraint_raw':sum(k for s,t,k in edges),'nonconstraint_pairs':len(pairs),'constraint_only_pairs':len(cons-pairs),'schema_cdx':'PASS','schema_spdx':'PASS'})
+          (out/'schema-validation.json').write_text(json.dumps({'validator':importlib.metadata.version('jsonschema'),'scope':'schema shape and selected graph only; no provenance or final license acceptance','graphs':summary},indent=2)+'\n')
+          print(json.dumps(summary))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ers-tur024-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            audit-evidence/
+            diagnostic-evidence/wrapper/
+            diagnostic-evidence/wrapper-version.txt
+          if-no-files-found: error
+          retention-days: 7
