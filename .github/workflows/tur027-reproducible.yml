@@ -1,0 +1,327 @@
+name: TUR027 deterministic internal JARs and version identity (not release)
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev/tur027-reproducible]
+  pull_request:
+    branches: [dev/tur026-brand-repro]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Exact HEAD
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+      - uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install verified Android command-line tools and SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Official Android Developers Linux archive, pinned build and SHA-256.
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$sdk" && -d /usr/local/lib/android/sdk ]]; then
+            sdk=/usr/local/lib/android/sdk
+          fi
+          sdk="${sdk:-$RUNNER_TEMP/ers-android-sdk}"
+          temp=$(mktemp -d "$RUNNER_TEMP/ers-sdk.XXXXXXXX")
+          trap 'rm -rf -- "$temp"' EXIT
+          archive="$temp/commandlinetools-linux-15859902_latest.zip"
+          curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 300 --output "$archive" "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip"
+          printf '%s  %s\n' '4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583' "$archive" | sha256sum --check --strict
+          unzip -q "$archive" -d "$temp"
+          mkdir -p "$sdk/cmdline-tools"
+          tools="$sdk/cmdline-tools/ers-15859902"
+          test ! -e "$tools"
+          mv "$temp/cmdline-tools" "$tools"
+          test -x "$tools/bin/sdkmanager"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          "$tools/bin/sdkmanager" --sdk_root="$sdk" --version
+          # Use only pre-accepted SDK licenses on this authorized CI host.
+          # A missing license must stop the diagnostic build, not be bypassed.
+          "$tools/bin/sdkmanager" --sdk_root="$sdk" --install 'platforms;android-36' 'build-tools;36.0.0' </dev/null
+          test -f "$sdk/platforms/android-36/android.jar"
+          test -x "$sdk/build-tools/36.0.0/apksigner"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          printf '%s\n' "$tools/bin" >> "$GITHUB_PATH"
+      - name: Verify committed Wrapper bytes and executable mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git ls-files -s gradlew | cut -d' ' -f1)" = 100755
+          test -x gradlew
+          for f in gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties; do
+            test "$(git ls-files -s "$f" | cut -d' ' -f1)" = 100644
+          done
+          sha256sum --check --strict <<'HASHES'
+          734b3879d3501dce471cf0522d3bcbafe76873d9fc5129345b67fb43bd15e933  gradlew
+          57931b17dd228e5c24dac90e815d0bf82477e831a4618dfab4136f5446b42a9f  gradlew.bat
+          81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  gradle/wrapper/gradle-wrapper.jar
+          c040b6ef2fb893ff5beea5a281614f2848f1c3996a7886f650b713f8240656a2  gradle/wrapper/gradle-wrapper.properties
+          HASHES
+          test "$(git hash-object licenses/GRADLE-LICENSE.txt)" = 7cf0e053a08e1d98601c657ad95b161142b56fd4
+          grep -Fx 'distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78' gradle/wrapper/gradle-wrapper.properties
+          mkdir -p audit-evidence
+          git ls-files -s gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties > audit-evidence/wrapper-modes.txt
+          sha256sum gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties > audit-evidence/wrapper-sha256.txt
+          home=$(mktemp -d "$RUNNER_TEMP/ers-wrapper-home.XXXXXXXX")
+          GRADLE_USER_HOME="$home" ./gradlew --version | tee audit-evidence/wrapper-version.txt
+          grep -Fx 'Gradle 8.13' audit-evidence/wrapper-version.txt
+          printf 'GRADLE_USER_HOME=%s\n' "$home" >> "$GITHUB_ENV"
+      - name: Committed Wrapper JVM regression
+        run: ./gradlew --no-daemon --console=plain :core:hardware:contractTest :core:animation:engineTest :core:animation:signalTest :core:animation:catalogTest :core:animation:studioUiTest :core:animation:timelineTest :core:animation:automationTest :core:animation:auditTest
+      - name: Android lint
+        run: ./gradlew --no-daemon --console=plain :app:lintDebug
+      - name: Assemble diagnostic APK
+        run: ./gradlew --no-daemon --console=plain :app:assembleDebug
+      - name: APK hash and debug signature
+        run: |
+          set -euo pipefail
+          sha256sum app/build/outputs/apk/debug/*.apk > audit-evidence/APK-SHA256SUMS.txt
+          for apk in app/build/outputs/apk/debug/*.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk" >> audit-evidence/signature.txt
+          done
+          git diff --exit-code -- gradlew gradlew.bat gradle/wrapper
+      - name: Verify compiled application identity and label
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk')
+          test "${#apks[@]}" = 1
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "${apks[0]}" > audit-evidence/app-badging.txt
+          grep -Fx "application-label:'Poco X8 Pro Max LED Controller'" audit-evidence/app-badging.txt
+          grep -E "^package: name='com\.embasic\.rgbstudio' versionCode='10' versionName='0\.10\.0-dev'" audit-evidence/app-badging.txt
+          python3 - <<'PY'
+          import pathlib,xml.etree.ElementTree as E
+          app=pathlib.Path('app/src/main')
+          root=E.parse(app/'res/values/strings.xml').getroot()
+          assert root.find("string[@name='app_name']").text=='Poco X8 Pro Max LED Controller'
+          m=E.parse(app/'AndroidManifest.xml').getroot()
+          assert m.find('application').get('{http://schemas.android.com/apk/res/android}label')=='@string/app_name'
+          s=(app/'java/com/embasic/rgbstudio/StudioScreen.kt').read_text()
+          assert 'Text(stringResource(R.string.app_name),' in s
+          assert 'Physical LED control locked' in s
+          assert 'V${BuildConfig.VERSION_NAME} ·' in s and 'V0.9.0-dev' not in s
+          generated=list(pathlib.Path('app/build/generated').rglob('BuildConfig.java'))
+          matches=[p for p in generated if 'VERSION_NAME = "0.10.0-dev"' in p.read_text()]
+          assert matches, 'Missing generated version identity'
+          print('LABEL_AND_SHARED_RESOURCE_PASS')
+          print('GENERATED_VERSION_IDENTITY_PASS')
+          PY
+      - name: Require two clean byte-identical internal JAR builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          for sample in A B; do
+            ./gradlew --no-daemon --console=plain :core:hardware:clean :core:animation:clean
+            ./gradlew --no-daemon --console=plain --no-build-cache --rerun-tasks :core:hardware:jar :core:animation:jar
+            mkdir -p "audit-evidence/repro/$sample"
+            cp core/hardware/build/libs/hardware.jar core/animation/build/libs/animation.jar "audit-evidence/repro/$sample/"
+            sleep 3
+          done
+          python3 - <<'PY'
+          import hashlib,json,pathlib,zipfile
+          p=pathlib.Path('audit-evidence/repro')
+          def sha(b): return hashlib.sha256(b).hexdigest()
+          records=[]
+          for name in ['hardware.jar','animation.jar']:
+              a=p/'A'/name; b=p/'B'/name
+              with zipfile.ZipFile(a) as x,zipfile.ZipFile(b) as y:
+                  assert x.testzip() is None and y.testzip() is None
+                  ax=x.namelist(); by=y.namelist()
+                  assert len(ax)==len(set(ax)) and len(by)==len(set(by))
+                  common=set(ax)&set(by)
+                  content_diffs=sorted(n for n in common if x.read(n)!=y.read(n))
+                  fields=['date_time','compress_type','flag_bits','external_attr','internal_attr','create_system','create_version','extract_version','extra','comment']
+                  metadata={k:sum(getattr(x.getinfo(n),k)!=getattr(y.getinfo(n),k) for n in common) for k in fields}
+                  row={'name':name,'a_sha256':sha(a.read_bytes()),'b_sha256':sha(b.read_bytes()),'a_entries':len(ax),'b_entries':len(by),'archive_bytes_equal':a.read_bytes()==b.read_bytes(),'entry_order_equal':ax==by,'only_a':sorted(set(ax)-set(by)),'only_b':sorted(set(by)-set(ax)),'payload_differences':content_diffs,'metadata_differences':metadata,'archive_comment_equal':x.comment==y.comment}
+                  records.append(row)
+          (p/'comparison.json').write_text(json.dumps({'scope':'two clean core builds on same runner, same source and toolchain; not cross-host reproducibility','jars':records},indent=2)+'\n')
+          print('JAR_REPRO_OBSERVATION',json.dumps(records))
+          assert len(records)==2 and all(r['archive_bytes_equal'] and r['a_sha256']==r['b_sha256'] and r['entry_order_equal'] and not r['payload_differences'] for r in records), 'Raw JAR reproducibility failed'
+          print('RAW_JAR_REPRODUCIBILITY_PASS 2/2')
+          PY
+      - name: Resolve four graphs and observable buildscript classpaths
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit-evidence
+          git rev-parse HEAD > audit-evidence/HEAD.txt
+          bash ./gradlew --no-daemon --console=plain -I scripts/tur024-evidence.init.gradle :app:ersDependencyEvidence
+      - name: Validate candidate SBOMs with pinned official schemas
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit-evidence/schemas
+          fetch_schema() {
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 90 --max-filesize 2000000 --output "$2" "$1"
+            test "$(git hash-object "$2")" = "$3"
+          }
+          cdx=https://raw.githubusercontent.com/CycloneDX/specification/55343ba19dee1785acf1ce9191540d5fd7b590db/schema
+          fetch_schema "$cdx/bom-1.6.schema.json" audit-evidence/schemas/bom-1.6.schema.json d52d4631b42c3c6370bc545e369611327ff6e1c8
+          fetch_schema "$cdx/spdx.schema.json" audit-evidence/schemas/spdx-cdx.schema.json d081ef979232166476cb25eb4e33edb1f6ba83da
+          fetch_schema "$cdx/jsf-0.82.schema.json" audit-evidence/schemas/jsf-0.82.schema.json f46bfb1e52731ad1280123ff3e2bd29bd18d4bc2
+          fetch_schema https://raw.githubusercontent.com/spdx/spdx-spec/aadf3b0b8dbbabdb4d880b0fc714255fea436ff7/schemas/spdx-schema.json audit-evidence/schemas/spdx-schema.json ee61e6686e885f8139c132647fd0b4f483b8fb81
+          python3 -c 'import jsonschema'
+          python3 - <<'PY'
+          import json,pathlib,datetime,importlib.metadata,xml.etree.ElementTree as ET
+          from jsonschema import Draft7Validator, ValidationError
+          from referencing import Registry, Resource
+          from referencing.exceptions import NoSuchResource, Unresolvable
+          from jsonschema.exceptions import _WrappedReferencingError
+          import copy
+          out=pathlib.Path('audit-evidence')
+          schemas=out/'schemas'
+          load=lambda p:json.loads(p.read_text())
+          graphs=load(out/'resolved-graphs.json')
+          inv=load(out/'component-inventory.json')['components']
+          coords={f"{i['group']}:{i['name']}:{i['version']}":i for i in inv}
+          head=(out/'HEAD.txt').read_text().strip()
+          cdx=load(schemas/'bom-1.6.schema.json')
+          spdx=load(schemas/'spdx-schema.json')
+          store={s['$id']:s for s in [cdx,load(schemas/'spdx-cdx.schema.json'),load(schemas/'jsf-0.82.schema.json'),spdx]}
+          def deny(uri): raise NoSuchResource(ref=uri)
+          registry=Registry(retrieve=deny).with_resources([(uri,Resource.from_contents(s)) for uri,s in store.items()])
+          def validate(schema,doc):
+              Draft7Validator.check_schema(schema)
+              Draft7Validator(schema,registry=registry).validate(doc)
+          negatives=[]
+          def rejected(label,fn,expected):
+              try: fn()
+              except expected as e:
+                  negatives.append({'test':label,'status':'PASS','exception':type(e).__name__})
+              else: raise AssertionError('Negative test unexpectedly accepted: '+label)
+          rejected('unpinned remote schema',lambda: validate({'$schema':'http://json-schema.org/draft-07/schema#','$ref':'https://example.invalid/unpinned.json'},{}),(_WrappedReferencingError,Unresolvable))
+          def check_pairs(actual,expected):
+              if actual != expected: raise ValueError('dependency pair mismatch')
+
+          summary=[]
+          for g in graphs:
+              nodes={c['id']:c for c in g['components']}
+              root=g['root']
+              assert root in nodes
+              edges=[(c['id'],d['selected'],d['constraint']) for c in nodes.values() for d in c['dependencies']]
+              assert all(t in nodes and isinstance(k,bool) for s,t,k in edges)
+              pairs={(s,t) for s,t,k in edges if not k}
+              cons={(s,t) for s,t,k in edges if k}
+              ids={n:'SPDXRef-Package-'+str(i) for i,n in enumerate(sorted(nodes))}
+              comps=[]; packs=[]
+              for n in sorted(nodes):
+                  co=coords.get(n)
+                  name=co['name'] if co else n
+                  version=co['version'] if co else None
+                  lic=[]
+                  if co and co.get('pom'):
+                      pom=ET.parse(out/'poms'/co['pom']).getroot()
+                      for e in pom.findall('./{*}licenses/{*}license'):
+                          if e.findtext('{*}name'): lic.append({'license':{'name':e.findtext('{*}name')}})
+                  comp={'type':'application' if n==root else 'library','bom-ref':n,'name':name}
+                  if version: comp.update(group=co['group'],version=version)
+                  if lic: comp['licenses']=lic
+                  if n==root: rootcomp=comp
+                  else: comps.append(comp)
+                  pkg={'SPDXID':ids[n],'name':name,'downloadLocation':'NOASSERTION','filesAnalyzed':False,'licenseConcluded':'NOASSERTION','licenseDeclared':'NOASSERTION','copyrightText':'NOASSERTION'}
+                  if version: pkg['versionInfo']=version
+                  packs.append(pkg)
+              bom={'bomFormat':'CycloneDX','specVersion':'1.6','version':1,'metadata':{'component':rootcomp,'properties':[{'name':'ers:scope','value':g['configuration']+'; selected graph; constraint-only edges excluded; not final package attribution'}]},'components':comps,'dependencies':[{'ref':n,'dependsOn':sorted(t for s,t in pairs if s==n)} for n in sorted(nodes)]}
+              doc={'spdxVersion':'SPDX-2.3','dataLicense':'CC0-1.0','SPDXID':'SPDXRef-DOCUMENT','name':'ERS '+g['configuration'],'documentNamespace':'https://github.com/ftmstr/Embasic-RGB-Studio-Build/sbom/'+head+'/'+g['configuration'],'creationInfo':{'created':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),'creators':['Tool: ERS-TUR024']},'packages':packs,'relationships':[{'spdxElementId':'SPDXRef-DOCUMENT','relationshipType':'DESCRIBES','relatedSpdxElement':ids[root]}]+[{'spdxElementId':ids[s],'relationshipType':'DEPENDS_ON','relatedSpdxElement':ids[t]} for s,t in sorted(pairs)]}
+              validate(cdx,bom);validate(spdx,doc)
+              cdx_pairs={(x['ref'],t) for x in bom['dependencies'] for t in x['dependsOn']}
+              spdx_pairs={(r['spdxElementId'],r['relatedSpdxElement']) for r in doc['relationships'] if r['relationshipType']=='DEPENDS_ON'}
+              check_pairs(cdx_pairs,pairs)
+              check_pairs(spdx_pairs,{(ids[s],ids[t]) for s,t in pairs})
+              bad=copy.deepcopy(bom); bad['bomFormat']='invalid'
+              rejected(g['configuration']+' invalid CycloneDX',lambda:validate(cdx,bad),ValidationError)
+              badsp=copy.deepcopy(doc); del badsp['SPDXID']
+              rejected(g['configuration']+' invalid SPDX',lambda:validate(spdx,badsp),ValidationError)
+              def check_document_id(d):
+                  if d.get('SPDXID') != 'SPDXRef-DOCUMENT': raise ValueError('invalid SPDX document identity')
+              check_document_id(doc)
+              wrong_id=copy.deepcopy(doc); wrong_id['SPDXID']='invalid'
+              rejected(g['configuration']+' invalid SPDX document identity',lambda:check_document_id(wrong_id),ValueError)
+              only=cons-pairs
+              assert only
+              rejected(g['configuration']+' constraint-only insertion',lambda:check_pairs(pairs|{next(iter(only))},pairs),ValueError)
+              rejected(g['configuration']+' dangling graph ref',lambda:check_pairs(pairs|{(root,'missing-ref')},pairs),ValueError)
+              (out/(g['configuration']+'.cdx.json')).write_text(json.dumps(bom,indent=2)+'\n')
+              (out/(g['configuration']+'.spdx.json')).write_text(json.dumps(doc,indent=2)+'\n')
+              summary.append({'configuration':g['configuration'],'nodes':len(nodes),'artifacts':len(g['artifacts']),'raw_edges':len(edges),'constraint_raw':sum(k for s,t,k in edges),'nonconstraint_pairs':len(pairs),'constraint_only_pairs':len(cons-pairs),'schema_cdx':'PASS','schema_spdx':'PASS'})
+          (out/'schema-validation.json').write_text(json.dumps({'validator':importlib.metadata.version('jsonschema'),'scope':'schema shape and selected graph only; no provenance or final license acceptance','graphs':summary},indent=2)+'\n')
+          (out/'negative-tests.json').write_text(json.dumps(negatives,indent=2)+'\n')
+          print(json.dumps(summary)); print('NEGATIVE_TESTS_PASS',len(negatives))
+          PY
+      - name: Scoped publisher evidence only (no trust enforcement)
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=audit-evidence/publisher-review
+          mkdir -p "$out"
+          # Historical key is superseded/revoked; retain status and do not elevate trust.
+          fp=1BD97A6A154E7810EE0BC832E2F38302C8075E3D
+          fetch() {
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 90 --max-filesize 2000000 --output "$2" "$1"
+          }
+          home=$(mktemp -d "$RUNNER_TEMP/ers-pgp.XXXXXXXX")
+          chmod 700 "$home"
+          trap 'rm -rf -- "$home"' EXIT
+          set +e
+          fetch "https://services.gradle.org/distributions/gradle-8.13-wrapper.jar.asc" "$out/gradle-8.13-wrapper.jar.asc" 2>"$out/signature-fetch.stderr"
+          s=$?
+          fetch "https://keys.openpgp.org/vks/v1/by-fingerprint/$fp" "$out/historical-key.asc" 2>"$out/key-fetch.stderr"
+          k=$?
+          printf 'signature_fetch=%s\nkey_fetch=%s\n' "$s" "$k" > "$out/pgp-status.txt"
+          if [[ "$s" = 0 && "$k" = 0 ]]; then
+            gpg --batch --no-auto-key-retrieve --homedir "$home" --import "$out/historical-key.asc" >"$out/import.txt" 2>&1
+            i=$?
+            gpg --batch --homedir "$home" --with-colons --fingerprint --list-keys > "$out/fingerprints.txt" 2>&1
+            if [[ "$i" = 0 ]] && grep -Fq ":$fp:" "$out/fingerprints.txt"; then
+              gpg --batch --no-auto-key-retrieve --homedir "$home" --status-fd 1 --verify "$out/gradle-8.13-wrapper.jar.asc" gradle/wrapper/gradle-wrapper.jar >"$out/verify.status" 2>"$out/verify.stderr"
+              v=$?
+              printf 'gpg_verify_exit=%s\n' "$v" >> "$out/pgp-status.txt"
+            else
+              printf 'verification=BLOCKED_KEY_IDENTITY\n' >> "$out/pgp-status.txt"
+            fi
+          else
+            printf 'verification=BLOCKED_FETCH\n' >> "$out/pgp-status.txt"
+          fi
+          central=https://repo.maven.apache.org/maven2/com/google/guava/listenablefuture/1.0
+          fetch "$central/listenablefuture-1.0-sources.jar" "$out/listenablefuture-1.0-sources.jar" 2>"$out/source-fetch.stderr"
+          r=$?
+          printf 'source_fetch=%s\n' "$r" >> "$out/pgp-status.txt"
+          set -e
+          python3 - <<'PY'
+          import pathlib,zipfile,hashlib,json
+          p=pathlib.Path('audit-evidence/publisher-review')
+          j=p/'listenablefuture-1.0-sources.jar'
+          rows=[]
+          if j.is_file():
+              with zipfile.ZipFile(j) as z:
+                  assert z.testzip() is None
+                  for n in z.namelist():
+                      if n.lower().endswith('listenablefuture.java') or n.upper().split('/')[-1].startswith(('LICENSE','NOTICE','COPYING')):
+                          b=z.read(n)
+                          rows.append({'path':n,'sha256':hashlib.sha256(b).hexdigest(),'apache_header':b'Apache License' in b})
+          (p/'source-inventory.json').write_text(json.dumps({'scope':'source artifact observation only; no license conclusion','entries':rows},indent=2)+'\n')
+          PY
+          printf '%s\n' 'REVIEW_ONLY: no current trust, no lock or verification metadata enforcement' > "$out/STATUS.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ers-tur027-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            audit-evidence/
+            app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
