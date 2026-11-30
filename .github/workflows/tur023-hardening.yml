@@ -1,0 +1,151 @@
+name: TUR023 Node24 Wrapper and publisher evidence (not release)
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev/tur023-hardening]
+  pull_request:
+    branches: [dev/tur021-audit]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Exact HEAD
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+      - uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify and install Gradle 8.13
+        run: |
+          gradle_bin=$(bash scripts/prepare-gradle.sh)
+          echo "$gradle_bin" >> "$GITHUB_PATH"
+      - name: Install verified Android command-line tools and SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Official Android Developers Linux archive, pinned build and SHA-256.
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$sdk" && -d /usr/local/lib/android/sdk ]]; then
+            sdk=/usr/local/lib/android/sdk
+          fi
+          sdk="${sdk:-$RUNNER_TEMP/ers-android-sdk}"
+          temp=$(mktemp -d "$RUNNER_TEMP/ers-sdk.XXXXXXXX")
+          trap 'rm -rf -- "$temp"' EXIT
+          archive="$temp/commandlinetools-linux-15859902_latest.zip"
+          curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 300 --output "$archive" "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip"
+          printf '%s  %s\n' '4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583' "$archive" | sha256sum --check --strict
+          unzip -q "$archive" -d "$temp"
+          mkdir -p "$sdk/cmdline-tools"
+          tools="$sdk/cmdline-tools/ers-15859902"
+          test ! -e "$tools"
+          mv "$temp/cmdline-tools" "$tools"
+          test -x "$tools/bin/sdkmanager"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          "$tools/bin/sdkmanager" --sdk_root="$sdk" --version
+          # Use only pre-accepted SDK licenses on this authorized CI host.
+          # A missing license must stop the diagnostic build, not be bypassed.
+          "$tools/bin/sdkmanager" --sdk_root="$sdk" --install 'platforms;android-36' 'build-tools;36.0.0' </dev/null
+          test -f "$sdk/platforms/android-36/android.jar"
+          test -x "$sdk/build-tools/36.0.0/apksigner"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          printf '%s\n' "$tools/bin" >> "$GITHUB_PATH"
+      - name: Record toolchain versions
+        run: |
+          java -version
+          gradle --version
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+      - name: Clean Wrapper candidate replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p diagnostic-evidence/wrapper/gradle/wrapper
+          gradle --no-daemon --console=plain wrapper --gradle-version 8.13 --distribution-type bin --gradle-distribution-sha256-sum 20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78
+          printf '%s  %s\n' '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f' gradle/wrapper/gradle-wrapper.jar | sha256sum --check --strict
+          grep -Fx 'distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78' gradle/wrapper/gradle-wrapper.properties
+          cp gradlew gradlew.bat diagnostic-evidence/wrapper/
+          cp gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties diagnostic-evidence/wrapper/gradle/wrapper/
+          home=$(mktemp -d "$RUNNER_TEMP/ers-wrapper-home.XXXXXXXX")
+          GRADLE_USER_HOME="$home" bash ./gradlew --version | tee diagnostic-evidence/wrapper-version.txt
+          grep -Fx 'Gradle 8.13' diagnostic-evidence/wrapper-version.txt
+          printf 'GRADLE_USER_HOME=%s\n' "$home" >> "$GITHUB_ENV"
+      - name: Observe buildscript configurations
+        run: |
+          set -euo pipefail
+          bash ./gradlew --no-daemon --console=plain buildEnvironment :app:buildEnvironment :core:hardware:buildEnvironment :core:animation:buildEnvironment > diagnostic-evidence/build-environment.txt
+          test -s diagnostic-evidence/build-environment.txt
+      - name: JVM regression suite
+        run: bash ./gradlew --no-daemon --console=plain :core:hardware:contractTest :core:animation:engineTest :core:animation:signalTest :core:animation:catalogTest :core:animation:studioUiTest :core:animation:timelineTest :core:animation:automationTest :core:animation:auditTest
+      - name: Android lint
+        run: bash ./gradlew --no-daemon --console=plain :app:lintDebug
+      - name: Assemble diagnostic APK
+        run: bash ./gradlew --no-daemon --console=plain :app:assembleDebug
+      - name: Record diagnostic APK hashes and signature
+        run: |
+          mkdir -p diagnostic-evidence
+          git rev-parse HEAD > diagnostic-evidence/HEAD.txt
+          sha256sum app/build/outputs/apk/debug/*.apk > diagnostic-evidence/SHA256SUMS.txt
+          for apk in app/build/outputs/apk/debug/*.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk" >> diagnostic-evidence/signature.txt
+          done
+      - name: Publisher byte observations (review only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=diagnostic-evidence/publisher
+          mkdir -p "$out"
+          # Direct official repository requests, separate from Gradle cache resolution.
+          # Matching bytes are corroboration, not signature or independent publisher trust.
+          fetch() {
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 90 --max-filesize 20000000 --output "$2" "$1"
+          }
+          central=https://repo.maven.apache.org/maven2/com/google/guava
+          fetch "$central/guava-parent/26.0-android/guava-parent-26.0-android.pom" "$out/guava-parent-26.0-android.pom"
+          fetch "$central/listenablefuture/1.0/listenablefuture-1.0.pom" "$out/listenablefuture-1.0.pom"
+          fetch "$central/listenablefuture/1.0/listenablefuture-1.0.jar" "$out/listenablefuture-1.0.jar"
+          google=https://dl.google.com/dl/android/maven2/androidx/graphics/graphics-path/1.0.1
+          fetch "$google/graphics-path-1.0.1.aar" "$out/graphics-path-1.0.1.aar"
+          fetch "$google/graphics-path-1.0.1.pom" "$out/graphics-path-1.0.1.pom"
+          sha256sum "$out"/* > diagnostic-evidence/publisher-SHA256SUMS.txt
+          python3 - <<'PY'
+          import hashlib,json,pathlib,zipfile,xml.etree.ElementTree as E
+          out=pathlib.Path('diagnostic-evidence/publisher')
+          def sha(b): return hashlib.sha256(b).hexdigest()
+          def licenses(p):
+              root=E.parse(p).getroot()
+              return [{'name':e.findtext('{*}name'),'url':e.findtext('{*}url')} for e in root.findall('./{*}licenses/{*}license')]
+          aar=out/'graphics-path-1.0.1.aar'
+          apks=list(pathlib.Path('app/build/outputs/apk/debug').glob('*.apk'))
+          assert len(apks)==1
+          with zipfile.ZipFile(aar) as a, zipfile.ZipFile(apks[0]) as apk, zipfile.ZipFile(out/'listenablefuture-1.0.jar') as j:
+              pairs=[]
+              for abi in ['arm64-v8a','armeabi-v7a','x86','x86_64']:
+                  name=abi+'/libandroidx.graphics.path.so'
+                  src=a.read('jni/'+name); dst=apk.read('lib/'+name)
+                  pairs.append({'abi':abi,'aar_sha256':sha(src),'apk_sha256':sha(dst),'match':src==dst})
+              notice=[n for n in j.namelist() if n.upper().split('/')[-1].startswith(('LICENSE','NOTICE','COPYING'))]
+              aar_notice=[n for n in a.namelist() if n.upper().split('/')[-1].startswith(('LICENSE','NOTICE','COPYING'))]
+          record={'scope':'direct repository observation; not full supply-chain trust','parent_licenses':licenses(out/'guava-parent-26.0-android.pom'),'child_licenses':licenses(out/'listenablefuture-1.0.pom'),'graphics_licenses':licenses(out/'graphics-path-1.0.1.pom'),'aar_sha256':sha(aar.read_bytes()),'historical_aar_candidate_match':sha(aar.read_bytes())=='8ca4032b6d79b351f0b59ad4b580eddbb9423e1652f7c958830687f1eee2ec03','native_pairs':pairs,'jar_notice_paths':notice,'aar_notice_paths':aar_notice}
+          pathlib.Path('diagnostic-evidence/publisher-observations.json').write_text(json.dumps(record,indent=2)+'\n')
+          print(json.dumps(record))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ers-tur023-node24-not-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            diagnostic-evidence/
+          if-no-files-found: error
+          retention-days: 7
