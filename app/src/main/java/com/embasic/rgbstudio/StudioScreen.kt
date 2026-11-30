@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import com.embasic.rgbstudio.animation.*
 import com.embasic.rgbstudio.hardware.*
 
@@ -61,7 +62,7 @@ private fun StudioTheme.scheme()=when(this){
             StudioPage.values().forEach{p-> NavigationBarItem(selected=page==p,onClick={pageName=p.name},icon={Text(when(p){StudioPage.HOME->"⌂";StudioPage.EFFECTS->"◉";StudioPage.STUDIO->"◈";StudioPage.AUTOMATION->"◇";StudioPage.SETTINGS->"⚙"})},label={Text(l.page(p),maxLines=2)},alwaysShowLabel=true) }
         }}){padding->
             key(page){Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
-                Text("EMBASIC RGB Studio",modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineMedium)
+                Text(stringResource(R.string.app_name),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineMedium)
                 Text("V0.9.0-dev · ${l.page(page)}",style=MaterialTheme.typography.labelLarge)
                 when(page){
                     StudioPage.HOME->{
