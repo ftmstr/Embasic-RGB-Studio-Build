@@ -1,0 +1,153 @@
+name: TUR030 parent and distribution evidence (not release)
+on:
+  pull_request:
+    branches: [dev/tur029-provenance]
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact source
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git diff --exit-code 4e98b8bd8146a763c20bc5cd552939288ec354fc HEAD -- . ':!.github/workflows/tur030-parent-evidence.yml'
+          mkdir -p audit-evidence
+          git rev-parse HEAD > audit-evidence/HEAD.txt
+      - name: Observe public Maven parent and artifact evidence without enforcement
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,pathlib,re,subprocess,tempfile,zipfile,xml.etree.ElementTree as E
+          out=pathlib.Path('audit-evidence')
+          central='https://repo.maven.apache.org/maven2'
+          google='https://dl.google.com/dl/android/maven2'
+          portal='https://plugins.gradle.org/m2'
+          def fetch(url,dest,limit=100000000):
+              dest.parent.mkdir(parents=True,exist_ok=True)
+              p=subprocess.run(['curl','--fail','--silent','--show-error','--location','--proto','=https','--proto-redir','=https','--connect-timeout','10','--max-time','90','--max-filesize',str(limit),'--output',str(dest),url],capture_output=True)
+              if p.returncode:
+                  dest.unlink(missing_ok=True)
+              return p.returncode
+          def sha(b): return hashlib.sha256(b).hexdigest()
+          def path(c,f):
+              assert re.fullmatch(r'[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+',c),c
+              g,a,v=c.split(':')
+              return g.replace('.','/')+'/'+a+'/'+v+'/'+f
+          def parent(r):
+              p=r.find('{*}parent')
+              return ':'.join(p.findtext('{*}'+k) or '?' for k in ('groupId','artifactId','version')) if p is not None else None
+          q='''org.sonatype.oss:oss-parent:7
+          com.google.auto.value:auto-value-parent:1.6.2
+          com.google.code.gson:gson-parent:2.11.0
+          com.google.errorprone:error_prone_parent:2.30.0
+          com.google.guava:guava-parent:26.0-android
+          com.google.guava:guava-parent:33.3.1-jre
+          com.google.jimfs:jimfs-parent:1.1
+          com.google.protobuf:protobuf-parent:3.25.5
+          com.sun.activation:all:1.2.0
+          com.sun.istack:istack-commons:3.0.8
+          com.sun.xml.fastinfoset:fastinfoset-project:1.2.16
+          org.apache.commons:commons-parent:42
+          org.apache.commons:commons-parent:69
+          org.apache.commons:commons-parent:34
+          io.netty:netty-parent:4.1.110.Final
+          com.sun.activation:all:1.2.1
+          jakarta.xml.bind:jakarta.xml.bind-api-parent:2.3.2
+          net.java:jvnet-parent:3
+          org.apache.commons:commons-parent:52
+          org.apache.httpcomponents:httpcomponents-client:4.5.14
+          org.apache.httpcomponents:httpcomponents-core:4.4.16
+          org.apache.httpcomponents:httpcomponents-client:4.5.6
+          org.codehaus.mojo:animal-sniffer-parent:1.24
+          com.sun.xml.bind.mvn:jaxb-runtime-parent:2.3.2
+          com.sun.xml.bind.mvn:jaxb-txw-parent:2.3.2
+          org.eclipse.ee4j:project:1.0.5
+          org.ow2:ow2:1.5.1
+          org.slf4j:slf4j-parent:1.7.30'''.splitlines()
+          seen=set(); rows=[]
+          while q and len(seen)<100:
+              c=q.pop(0).strip()
+              if c in seen: continue
+              seen.add(c)
+              if not re.fullmatch(r'[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+',c):
+                  rows.append({'id':c,'status':'UNRESOLVED_COORDINATE'});continue
+              g,a,v=c.split(':')
+              dest=out/'parents'/(c.replace(':','__')+'.pom')
+              url=central+'/'+path(c,a+'-'+v+'.pom')
+              rc=fetch(url,dest,2000000)
+              row={'id':c,'url':url,'exit':rc,'status':'MISSING'}
+              if rc==0:
+                  b=dest.read_bytes(); r=E.fromstring(b)
+                  if r.tag.split('}')[-1]!='project': raise ValueError(c)
+                  row.update(status='OBSERVED',sha256=sha(b),file=dest.name,parent=parent(r))
+                  if row['parent']: q.append(row['parent'])
+              rows.append(row)
+          (out/'parents.json').write_text(json.dumps({'rows':rows,'remaining':q,'scope':'direct literal parent coordinates only'},indent=2)+'\n')
+          markers=[
+          ('com.android.application:com.android.application.gradle.plugin:8.13.0',google,'77c1aa4f095ccdec4b8ffaf7ace3ae676c59acfc4edfad20cc452d26fe1fa941'),
+          ('org.jetbrains.kotlin.android:org.jetbrains.kotlin.android.gradle.plugin:2.1.21',portal,'57d7767806f6c0230a9a60f66818a2d4c307ed15f79def268c2367a5001f1e91'),
+          ('org.jetbrains.kotlin.jvm:org.jetbrains.kotlin.jvm.gradle.plugin:2.1.21',portal,'970656b521fe808b5c59dcb60c54bfde831172204292667bbe3fa703179ea601'),
+          ('org.jetbrains.kotlin.plugin.compose:org.jetbrains.kotlin.plugin.compose.gradle.plugin:2.1.21',portal,'113c478d0db3fdd5e32ad31bd5801d75eea8cee8eb9b31b5102c6e53f5918c8a')]
+          m=[]
+          for c,repo,pin in markers:
+              g,a,v=c.split(':')
+              f=out/'markers'/(c.replace(':','__')+'.pom')
+              url=repo+'/'+path(c,a+'-'+v+'.pom')
+              rc=fetch(url,f,2000000)
+              row={'id':c,'url':url,'exit':rc,'expected':pin}
+              if rc==0: row.update(sha256=sha(f.read_bytes()),match=sha(f.read_bytes())==pin)
+              m.append(row)
+          (out/'markers.json').write_text(json.dumps(m,indent=2)+'\n')
+          artifacts=[
+          ('com.android.tools.build:gradle:8.13.0','gradle-8.13.0.jar',google,'d0195874497b4ac3eaeb3a8525bf794d3a5b63a9a01084ca9ac330fb63060d01'),
+          ('org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.21','kotlin-gradle-plugin-2.1.21-gradle85.jar',central,'eac04876c1ab66036f6016fd90833f204b0236c2764759cad069276e02cb43e6'),
+          ('org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.1.21','compose-compiler-gradle-plugin-2.1.21-gradle85.jar',central,'b8612fdb185dcd98971a51bc1f42be9367bcbcaee513e372c24a14f4edb19b86'),
+          ('com.google.guava:guava:33.3.1-jre','guava-33.3.1-jre.jar',central,'4bf0e2c5af8e4525c96e8fde17a4f7307f97f8478f11c4c8e35a0e3298ae4e90'),
+          ('com.google.guava:failureaccess:1.0.2','failureaccess-1.0.2.jar',central,'8a8f81cf9b359e3f6dfa691a1e776985c061ef2f223c9b2c80753e1b458e8064'),
+          ('com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava','listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar',central,'b372a037d4230aa57fbeffdef30fd6123f9c0c2db85d0aced00c91b974f33f99')]
+          arows=[]
+          with tempfile.TemporaryDirectory() as tmp:
+              for c,f,repo,pin in artifacts:
+                  dest=pathlib.Path(tmp)/f
+                  url=repo+'/'+path(c,f)
+                  rc=fetch(url,dest)
+                  row={'id':c,'file':f,'url':url,'exit':rc,'expected':pin}
+                  if rc==0:
+                      b=dest.read_bytes(); row.update(size=len(b),sha256=sha(b),match=sha(b)==pin)
+                      with zipfile.ZipFile(dest) as z:
+                          row['entries']=len(z.namelist());row['crc_ok']=z.testzip() is None
+                          row['notices']=[]
+                          for n in z.namelist():
+                              if not n.endswith('/') and any(k in n.upper().split('/')[-1] for k in ('LICENSE','NOTICE','COPYING')):
+                                  info=z.getinfo(n)
+                                  if info.file_size>2000000: continue
+                                  data=z.read(n); name=str(len(row['notices']))+'.txt'
+                                  nf=out/'notices'/c.replace(':','__')/name
+                                  nf.parent.mkdir(parents=True,exist_ok=True);nf.write_bytes(data)
+                                  row['notices'].append({'member':n,'file':str(nf.relative_to(out)),'sha256':sha(data),'size':len(data)})
+                      sig=out/'signatures'/(f+'.asc')
+                      row['signature_fetch_exit']=fetch(url+'.asc',sig,2000000)
+                      checksum=out/'checksums'/(f+'.sha256')
+                      row['checksum_fetch_exit']=fetch(url+'.sha256',checksum,10000)
+                  arows.append(row)
+          (out/'artifacts.json').write_text(json.dumps(arows,indent=2)+'\n')
+          print('TUR030_OBSERVATION_WRITTEN',len(rows),len(m),len(arows))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ers-tur030-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: audit-evidence/
+          if-no-files-found: error
+          retention-days: 7
