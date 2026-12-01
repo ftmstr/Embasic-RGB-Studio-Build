@@ -51,7 +51,7 @@ jobs:
           net.java.dev.jna:jna:5.6.0 5fe81b0255978f24616d37b10608b79498a5f3073e1d9b2038d8736a831f2608
           net.java.dev.jna:jna-platform:5.6.0 1beb35cb4184e6c906a7e32eaebd852dd3da0a263962e99134ab945832394e28
           net.sf.kxml:kxml2:2.3.0 31ce606f4e9518936299bb0d27c978fa61e185fd1de7c9874fe959a53e34a685
-          com.sun.xml.fastinfoset:FastInfoset:1.2.16 e147d258ab6e6691f70599a952400e6c7558f8c9c028dbe1be23178308e830
+          com.sun.xml.fastinfoset:FastInfoset:1.2.16 e147d258ab6e6691f70599a952400e6e6c7558f8c9c028dbe1be23178308e830
           commons-io:commons-io:2.16.1 5777d292251c7895c04a4c57015683ec3b353a12486c9b3e7178e9b0b3c38fff
           com.google.code.gson:gson:2.11.0 c0e547bea998888e6e25c5886a90e762272bc88b5275343dd2c05ded6ca2e360
           org.slf4j:slf4j-api:1.7.30 7e0747751e9b67e19dcb5206f04ea22cc03d250c422426402eadd03513f2c314
