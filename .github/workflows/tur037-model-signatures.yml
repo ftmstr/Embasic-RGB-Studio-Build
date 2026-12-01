@@ -264,7 +264,15 @@ jobs:
           io.netty:netty-handler:4.1.110.Final d5a08d7de364912e4285968de4d4cce3f01da4bb048d5c6937e5f2af1f8e148a
           io.netty:netty-codec:4.1.110.Final 9eccce9a8d827bb8ce84f9c3183fec58bd1c96a51010cf711297746034af3701
           io.netty:netty-buffer:4.1.110.Final 46d74e79125aacc055c31f18152fdc5d4a569aa8d60091203d0baa833973ac3c
-          io.netty:netty-common:4.1.110.Final 9851ec66548b9e0d41164ce98943cdd4bbe305f68ddbd24eae52e4501a0d7b1a'''.splitlines())
+          io.netty:netty-common:4.1.110.Final 9851ec66548b9e0d41164ce98943cdd4bbe305f68ddbd24eae52e4501a0d7b1a
+          io.grpc:grpc-netty:1.69.1 52a86ed66f78933e83d1a3fb7162ad1667489564c4556366b7a3579c7024a447
+          io.netty:netty-codec-http2:4.1.110.Final b546c75445a487bb7bcd5a94779caecce33582cf7be31b8b39fc0e65b1ee26fc
+          io.netty:netty-handler-proxy:4.1.110.Final ad54ab4fe9c47ef3e723d71251126db53e8db543871adb9eafc94446539eff52
+          io.netty:netty-codec-http:4.1.110.Final dc0d6af5054630a70ff0ef354f20aa7a6e46738c9fc5636ed3d4fe77e38bd48d
+          io.netty:netty-transport-native-unix-common:4.1.110.Final 51717bb7471141950390c6713a449fdb1054d07e60737ee7dda7083796cdee48
+          io.netty:netty-codec-socks:4.1.110.Final 976052a3c9bb280bc6d99f3a29e6404677cf958c3de05b205093d38c006b880c
+          io.netty:netty-transport:4.1.110.Final a42dd68390ca14b4ff2d40628a096c76485b4adb7c19602d5289321a0669e704
+          io.netty:netty-resolver:4.1.110.Final a2e9b4ae7caa92fc5bd747e11d1dec20d81b18fc00959554302244ac5c56ce70'''.splitlines())
           jrows=[]
           for c,pin in jars.items():
               name=c.replace(':','__')
