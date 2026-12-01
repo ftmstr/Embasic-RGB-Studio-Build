@@ -1,0 +1,180 @@
+name: TUR031 signer and repository origin (not release)
+on:
+  pull_request:
+    branches: [dev/tur030-parent-evidence]
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact source and raw Wrapper evidence
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git diff --exit-code 6d1bbdf302d08da1325505ec8d6478b66f5e9038 HEAD -- . ':!.github/workflows/tur031-signer-origin.yml'
+          mkdir -p audit-evidence/raw
+          git rev-parse HEAD > audit-evidence/HEAD.txt
+          echo '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c
+          cp gradle/wrapper/gradle-wrapper.jar audit-evidence/raw/
+      - uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install verified Android command-line tools and SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Official Android Developers Linux archive, pinned build and SHA-256.
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$sdk" && -d /usr/local/lib/android/sdk ]]; then
+            sdk=/usr/local/lib/android/sdk
+          fi
+          sdk="${sdk:-$RUNNER_TEMP/ers-android-sdk}"
+          temp=$(mktemp -d "$RUNNER_TEMP/ers-sdk.XXXXXXXX")
+          trap 'rm -rf -- "$temp"' EXIT
+          archive="$temp/commandlinetools-linux-15859902_latest.zip"
+          curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 300 --output "$archive" "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip"
+          printf '%s  %s\n' '4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583' "$archive" | sha256sum --check --strict
+          unzip -q "$archive" -d "$temp"
+          mkdir -p "$sdk/cmdline-tools"
+          tools="$sdk/cmdline-tools/ers-15859902"
+          test ! -e "$tools"
+          mv "$temp/cmdline-tools" "$tools"
+          test -x "$tools/bin/sdkmanager"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          "$tools/bin/sdkmanager" --sdk_root="$sdk" --version
+          # Use only pre-accepted SDK licenses on this authorized CI host.
+          # A missing license must stop the diagnostic build, not be bypassed.
+          "$tools/bin/sdkmanager" --sdk_root="$sdk" --install 'platforms;android-36' 'build-tools;36.0.0' </dev/null
+          test -f "$sdk/platforms/android-36/android.jar"
+          test -x "$sdk/build-tools/36.0.0/apksigner"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          printf '%s\n' "$tools/bin" >> "$GITHUB_PATH"
+      - name: Verify committed Wrapper bytes and executable mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git ls-files -s gradlew | cut -d' ' -f1)" = 100755
+          test -x gradlew
+          for f in gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties; do
+            test "$(git ls-files -s "$f" | cut -d' ' -f1)" = 100644
+          done
+          sha256sum --check --strict <<'HASHES'
+          734b3879d3501dce471cf0522d3bcbafe76873d9fc5129345b67fb43bd15e933  gradlew
+          57931b17dd228e5c24dac90e815d0bf82477e831a4618dfab4136f5446b42a9f  gradlew.bat
+          81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  gradle/wrapper/gradle-wrapper.jar
+          c040b6ef2fb893ff5beea5a281614f2848f1c3996a7886f650b713f8240656a2  gradle/wrapper/gradle-wrapper.properties
+          HASHES
+          test "$(git hash-object licenses/GRADLE-LICENSE.txt)" = 7cf0e053a08e1d98601c657ad95b161142b56fd4
+          grep -Fx 'distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78' gradle/wrapper/gradle-wrapper.properties
+          mkdir -p audit-evidence
+          git ls-files -s gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties > audit-evidence/wrapper-modes.txt
+          sha256sum gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties > audit-evidence/wrapper-sha256.txt
+          home=$(mktemp -d "$RUNNER_TEMP/ers-wrapper-home.XXXXXXXX")
+          GRADLE_USER_HOME="$home" ./gradlew --version | tee audit-evidence/wrapper-version.txt
+          grep -Fx 'Gradle 8.13' audit-evidence/wrapper-version.txt
+          printf 'GRADLE_USER_HOME=%s\n' "$home" >> "$GITHUB_ENV"
+      - name: Retrieve selected raw public artifacts and key candidates
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess,urllib.parse,zipfile
+          out=pathlib.Path('audit-evidence')
+          central='https://repo.maven.apache.org/maven2'
+          google='https://dl.google.com/dl/android/maven2'
+          portal='https://plugins.gradle.org/m2'
+          def fetch(url,dest,limit):
+              dest.parent.mkdir(parents=True,exist_ok=True)
+              p=subprocess.run(['curl','--fail','--silent','--show-error','--location','--proto','=https','--proto-redir','=https','--connect-timeout','10','--max-time','90','--max-filesize',str(limit),'--output',str(dest),'--write-out','%{http_code}',url],capture_output=True,text=True)
+              row={'url':url,'exit':p.returncode,'http':p.stdout}
+              if p.returncode: dest.unlink(missing_ok=True)
+              else: row.update(file=str(dest.relative_to(out)),size=dest.stat().st_size,sha256=hashlib.sha256(dest.read_bytes()).hexdigest())
+              return row
+          def path(c,f):
+              g,a,v=c.split(':')
+              return g.replace('.','/')+'/'+a+'/'+v+'/'+f
+          marker_ids=['com.android.application:com.android.application.gradle.plugin:8.13.0','org.jetbrains.kotlin.android:org.jetbrains.kotlin.android.gradle.plugin:2.1.21','org.jetbrains.kotlin.jvm:org.jetbrains.kotlin.jvm.gradle.plugin:2.1.21','org.jetbrains.kotlin.plugin.compose:org.jetbrains.kotlin.plugin.compose.gradle.plugin:2.1.21']
+          markers=[]
+          for c in marker_ids:
+              g,a,v=c.split(':')
+              for label,repo in [('google',google),('central',central),('portal',portal)]:
+                  f=a+'-'+v+'.pom'
+                  r=fetch(repo+'/'+path(c,f),out/'markers'/label/f,2000000)
+                  r.update(id=c,repository=label)
+                  markers.append(r)
+          (out/'marker-fetch.json').write_text(json.dumps(markers,indent=2)+'\n')
+          items=[
+          ('com.android.tools.build:gradle:8.13.0','gradle-8.13.0.jar',google,'d0195874497b4ac3eaeb3a8525bf794d3a5b63a9a01084ca9ac330fb63060d01'),
+          ('org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.21','kotlin-gradle-plugin-2.1.21-gradle85.jar',central,'eac04876c1ab66036f6016fd90833f204b0236c2764759cad069276e02cb43e6'),
+          ('org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.1.21','compose-compiler-gradle-plugin-2.1.21-gradle85.jar',central,'b8612fdb185dcd98971a51bc1f42be9367bcbcaee513e372c24a14f4edb19b86'),
+          ('com.google.guava:guava:33.3.1-jre','guava-33.3.1-jre.jar',central,'4bf0e2c5af8e4525c96e8fde17a4f7307f97f8478f11c4c8e35a0e3298ae4e90'),
+          ('com.google.guava:failureaccess:1.0.2','failureaccess-1.0.2.jar',central,'8a8f81cf9b359e3f6dfa691a1e776985c061ef2f223c9b2c80753e1b458e8064'),
+          ('com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava','listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar',central,'b372a037d4230aa57fbeffdef30fd6123f9c0c2db85d0aced00c91b974f33f99')]
+          rows=[]
+          for c,f,repo,pin in items:
+              url=repo+'/'+path(c,f)
+              r=fetch(url,out/'jars'/f,100000000)
+              r.update(id=c,expected=pin,match=r.get('sha256')==pin)
+              r['signature']=fetch(url+'.asc',out/'signatures'/(f+'.asc'),2000000)
+              rows.append(r)
+          (out/'jar-fetch.json').write_text(json.dumps(rows,indent=2)+'\n')
+          keys=[]
+          for fp in ['0F06FF86BEEAF4E71866EE5232EE5355A6BC6E42','6F538074CCEBF35F28AF9B066A0975F8B1127B83','2FBA29D08D2E25EE84C132C30729A0AFF8999A87','BDB5FA4FE719D787FB3D3197F6D4A1D411E9D1AE']:
+              for label,url in [('ubuntu','https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x'+fp),('openpgp','https://keys.openpgp.org/vks/v1/by-fingerprint/'+fp)]:
+                  r=fetch(url,out/'keys'/(fp+'-'+label+'.asc'),2000000)
+                  r.update(fingerprint=fp,source=label);keys.append(r)
+          (out/'key-fetch.json').write_text(json.dumps(keys,indent=2)+'\n')
+          print('TUR031_FETCH_OBSERVATION_WRITTEN',len(markers),len(rows),len(keys))
+          PY
+      - name: Observe clean Gradle marker resolution
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit-evidence/origin
+          logfile="$RUNNER_TEMP/ers-tur031-gradle-info.log"
+          set +e
+          ./gradlew --no-daemon --console=plain --info help > "$logfile" 2>&1
+          result=$?
+          set -e
+          printf '%s\n' "$result" > audit-evidence/origin/gradle-exit.txt
+          python3 - "$logfile" <<'PY'
+          import os,pathlib,hashlib,json,re,sys
+          out=pathlib.Path('audit-evidence/origin')
+          names=['com.android.application.gradle.plugin-8.13.0.pom','org.jetbrains.kotlin.android.gradle.plugin-2.1.21.pom','org.jetbrains.kotlin.jvm.gradle.plugin-2.1.21.pom','org.jetbrains.kotlin.plugin.compose.gradle.plugin-2.1.21.pom']
+          events=[]
+          for line in pathlib.Path(sys.argv[1]).read_text(errors='replace').splitlines():
+              for url in re.findall(r'https://[^\s\]\)]+',line):
+                  if any(url.endswith('/'+n) for n in names) and url.startswith(('https://dl.google.com/','https://repo.maven.apache.org/','https://plugins.gradle.org/')):
+                      kind='DOWNLOAD' if 'Downloading ' in line else ('MISSING' if 'Resource missing' in line else 'OTHER')
+                      events.append({'kind':kind,'url':url})
+          rows=[]
+          home=pathlib.Path(os.environ['GRADLE_USER_HOME'])/'caches'/'modules-2'/'files-2.1'
+          for name in names:
+              for p in home.rglob(name):
+                  b=p.read_bytes()
+                  h=hashlib.sha256(b).hexdigest()
+                  target=out/(h+'-'+name)
+                  target.write_bytes(b)
+                  rows.append({'name':name,'sha256':h,'size':len(b),'file':target.name})
+          (out/'events.json').write_text(json.dumps(events,indent=2)+'\n')
+          (out/'cached-markers.json').write_text(json.dumps(rows,indent=2)+'\n')
+          print('TUR031_ORIGIN_OBSERVATION',len(events),len(rows))
+          PY
+          test "$result" = 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ers-tur031-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: audit-evidence/
+          if-no-files-found: error
+          retention-days: 7
