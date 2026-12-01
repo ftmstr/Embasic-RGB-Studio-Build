@@ -1,0 +1,209 @@
+name: TUR033 model expansion and key candidates (not release)
+on:
+  pull_request:
+    branches: [dev/tur032-maven-model]
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact source
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git diff --exit-code 599854536543c3c590cc5eda85327a9c26862b3c HEAD -- . ':!.github/workflows/tur033-model-signers.yml'
+          mkdir -p audit-evidence
+          git rev-parse HEAD > audit-evidence/HEAD.txt
+      - uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fetch bounded public Maven POM evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess,zipfile,re
+          import xml.etree.ElementTree as E
+          out=pathlib.Path('audit-evidence')
+          def fetch(c,suffix,dest,limit):
+              g,a,v=c.split(':')
+              assert all(re.fullmatch(r'[A-Za-z0-9_.-]+',x) for x in (g,a,v))
+              url='https://repo.maven.apache.org/maven2/'+g.replace('.','/')+'/'+a+'/'+v+'/'+a+'-'+v+suffix
+              dest.parent.mkdir(parents=True,exist_ok=True)
+              p=subprocess.run(['curl','--fail','--silent','--show-error','--location','--proto','=https','--proto-redir','=https','--connect-timeout','10','--max-time','90','--max-filesize',str(limit),'--output',str(dest),'--write-out','%{http_code}',url],capture_output=True,text=True)
+              r={'id':c,'url':url,'http':p.stdout,'exit':p.returncode}
+              if p.returncode: dest.unlink(missing_ok=True)
+              else: r.update(file=str(dest.relative_to(out)),size=dest.stat().st_size,sha256=hashlib.sha256(dest.read_bytes()).hexdigest())
+              return r
+          pins=dict(x.split() for x in '''com.google.protobuf:protobuf-java:3.25.5 e752032157a7a39be9be3786684075452a46cd586b2865abd33e707568a4c8af
+          com.google.protobuf:protobuf-parent:3.25.5 64cc0e3ad6e85f5aec8f9dcf9341d1379e9525364ff53e23e16d8d5824673ef7
+          org.apache.commons:commons-parent:69 d50da9c39bdca823d618d1b4a03b73f196497fcb8616fd0da727c8623592a9bb
+          net.java.dev.jna:jna:5.6.0 5fe81b0255978f24616d37b10608b79498a5f3073e1d9b2038d8736a831f2608
+          net.java.dev.jna:jna-platform:5.6.0 1beb35cb4184e6c906a7e32eaebd852dd3da0a263962e99134ab945832394e28
+          net.sf.kxml:kxml2:2.3.0 31ce606f4e9518936299bb0d27c978fa61e185fd1de7c9874fe959a53e34a685
+          com.sun.xml.fastinfoset:FastInfoset:1.2.16 e147d258ab6e6691f70599a952400e6e6c7558f8c9c028dbe1be23178308e830
+          commons-io:commons-io:2.16.1 5777d292251c7895c04a4c57015683ec3b353a12486c9b3e7178e9b0b3c38fff
+          com.google.code.gson:gson:2.11.0 c0e547bea998888e6e25c5886a90e762272bc88b5275343dd2c05ded6ca2e360
+          org.slf4j:slf4j-api:1.7.30 7e0747751e9b67e19dcb5206f04ea22cc03d250c422426402eadd03513f2c314
+          org.jetbrains.kotlin:kotlin-gradle-plugins-bom:2.1.21 79398f847d6b7ca8a96a4e4639ffa22e1691248afeb4e81019e11d1bd0bb2052
+          org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.9.0 bea5511e9001f2c593ab5080df131b219ab5e2085cc5979ce583eacd4946fd78
+          org.apache:apache:31 555d0c9eaa69c042aff924927b9381e8f8174136d355eead445224452e6291cc
+          com.sun.xml.fastinfoset:fastinfoset-project:1.2.16 90582425adc1f40b41362dafb95173931225acaa5e79620d5e6bd52f646292ba
+          com.google.code.gson:gson-parent:2.11.0 8acb1f3b72a6f026916ac0735bad9aab0293d527edb7b365327def13a9367b7a
+          org.slf4j:slf4j-parent:1.7.30 11647956e48a0c5bfb3ac33f6da7e83f341002b6857efd335a505b687be34b75
+          org.eclipse.ee4j:project:1.0.5 916b4794d8d8220a59a3fdf6a64dbe794aeb23395e888b81ae36a9b5a2c591a6
+          com.google.protobuf:protobuf-bom:3.25.5 080e2984173238b50e064c226afffbb1b0233520295c790a7fd3d6ae4593f063
+          org.junit:junit-bom:5.10.2 169dd904a4b0f6520cffe658cc62292bfe9f3c14a989fa92120724cde43a9968
+          com.google.api.grpc:proto-google-common-protos:2.48.0 45eb927b22685fc11bfab69ce6ad3b439f72d816a3a7de46bd23f4ed19bf89c3
+          com.google.errorprone:error_prone_parent:2.30.0 5e8834ccc0e5ed0c72f306c250b518e6ad10d075a9b7b910cf695cba1ee02a2d
+          com.google.flatbuffers:flatbuffers-java:1.12.0 cb226baf546260770f21e8152a6aa88ba15230d739f750df480f2a668d43e0eb
+          com.google.guava:guava-parent:33.3.1-jre 55441db27e8869dfefe053059bdf478bdc7e95585642bf391f0023345fd56287
+          com.google.j2objc:j2objc-annotations:3.0.0 23b3d039e168ad89dd114698e6dd7be383f4a2c577b8877d82c73a6515e74a17
+          com.google.protobuf:protobuf-java-util:3.25.5 a09d190eaa6a79616bc5f4b5404e94b0cab559803a98c8a090c4099962f41f92
+          com.googlecode.juniversalchardet:juniversalchardet:1.0.3 7846399b35c7cd642a9b3a000c3e2d62d04eb37a4547b6933cc8b18bcc2f086b
+          com.sun.istack:istack-commons:3.0.8 a0f0517e8512f0fbcc7b8295c12f6566a3d0c2d86d655639dc662ef8c0c7ebe5
+          io.grpc:grpc-api:1.69.1 beaf2e475d5c45d0634d4d324bf84db2a8d6a92922971e6f7dc27e851c42907f
+          io.grpc:grpc-context:1.69.1 6de29bceab25a1bd0be11eea8468d0e3f1c0c476d0a533215b4fde1c8284b570
+          io.grpc:grpc-core:1.69.1 968098f4a8451bbcd3d7b88c6a8ab5b7a74ef80dfdee7a6052f352fff783b2c5
+          io.grpc:grpc-inprocess:1.69.1 febb30a5cf238237d075a3923e893992183daf171a1eb434acf132114a5f7f8a
+          io.grpc:grpc-netty:1.69.1 8f06650cc91428cc513111bfebbeabf79994185d72444b02e5dfaca38be43714
+          io.grpc:grpc-protobuf-lite:1.69.1 263f1f844d756c15db5fab8869965e33722b3f4fe907fe1c885a90e046461731
+          io.grpc:grpc-protobuf:1.69.1 bf4ca76d2ace44d9694714fbcf3fd729c98ef2e5863ab920a483c052a22f4423
+          io.grpc:grpc-stub:1.69.1 f5ad8157ec40d8a2347632965d6a03d18a48ad4625f32eb64b37a7a470ce53bb
+          io.grpc:grpc-util:1.69.1 d20d3468cb74d56be55ed3d46f63ca38ee4bca0918d9aad7277a448f6e07a5b4
+          io.perfmark:perfmark-api:0.27.0 22c175c2c1823667630c84e73225767f5970492d8e6cbffb81a6575dba472d26
+          jakarta.xml.bind:jakarta.xml.bind-api-parent:2.3.2 15a55b7d537c9f9970aead28d2af97c059f65ff6102f76bbd29f1247dd8a6dfb
+          javax.inject:javax.inject:1 943e12b100627804638fa285805a0ab788a680266531e650921ebfe4621a8bfa
+          net.java:jvnet-parent:1 281440811268e65d9e266b3cc898297e214e04f09740d0386ceeb4a8923d63bf
+          net.java:jvnet-parent:3 30f5789efa39ddbf96095aada3fc1260c4561faf2f714686717cb2dc5049475a
+          org.apache:apache:13 ff513db0361fd41237bef4784968bc15aae478d4ec0a9496f811072ccaf3841d
+          org.apache:apache:18 7831307285fd475bbc36b20ae38e7882f11c3153b1d5930f852d44eda8f33c17
+          org.apache:apache:21 af10c108da014f17cafac7b52b2b4b5a3a1c18265fa2af97a325d9143537b380
+          org.apache:apache:23 bc10624e0623f36577fac5639ca2936d3240ed152fb6d8d533ab4d270543491c
+          org.bitbucket.b_c:jose4j:0.9.5 bad024180a1b469cbd94e5f2db12841bcac5443d9545607f673cfde677c1d872'''.splitlines())
+          rows=[]
+          for c,pin in pins.items():
+              r=fetch(c,'.pom',out/'poms'/(c.replace(':','__')+'.pom'),2000000)
+              r['historical_sha256']=pin
+              r['match']=r.get('sha256')==pin if pin!='NEW' else None
+              if r['exit']==0:
+                  root=E.fromstring((out/r['file']).read_bytes())
+                  p=root.find('{*}parent')
+                  r['parent']=':'.join(p.findtext('{*}'+k) or '?' for k in ('groupId','artifactId','version')) if p is not None else None
+              rows.append(r)
+          (out/'pom-fetch.json').write_text(json.dumps(rows,indent=2)+'\n')
+          assert all(r['exit']==0 and r['match'] is not False for r in rows)
+          print('TUR033_POM_FETCH',len(rows))
+          PY
+      - name: Retrieve public signer candidates (no trust assignment)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, subprocess, hashlib, json
+          out=pathlib.Path('audit-evidence')
+          keys=out/'keys'
+          keys.mkdir(exist_ok=True)
+          rows=[]
+          def fetch(label,url):
+              p=keys/(label+'.asc')
+              r=subprocess.run(['curl','--fail','--silent','--show-error','--location','--proto','=https','--proto-redir','=https','--connect-timeout','10','--max-time','60','--max-filesize','5000000','--output',str(p),'--write-out','%{http_code}',url],capture_output=True,text=True)
+              row={'label':label,'url':url,'exit':r.returncode,'http':r.stdout}
+              if r.returncode: p.unlink(missing_ok=True)
+              else: row.update(file=str(p.relative_to(out)),size=p.stat().st_size,sha256=hashlib.sha256(p.read_bytes()).hexdigest())
+              rows.append(row)
+          for fp in ['2DB4F1EF0FA761ECC4EA935C86FDC7E2A11262CB','1A55F091AD28C07F831FA44D7905DE25C78AD456','C7BE5BCC9FEC15518CFDA882B0F3710FA64900E7','FA7929F83AD44C4590F6CC6815C71C0A4E0B8EDD','04543577D6A9CC626239C50C7ECBD740FF06AEB5','475F3B8E59E6E63AA78067482C7B12F2A511E325']:
+              fetch(fp+'-ubuntu','https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x'+fp)
+              fetch(fp+'-openpgp','https://keys.openpgp.org/vks/v1/by-fingerprint/'+fp)
+          fetch('slf4j-id-ubuntu','https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x2C7B12F2A511E325')
+          fetch('apache-commons-KEYS','https://downloads.apache.org/commons/KEYS')
+          (out/'key-fetch.json').write_text(json.dumps(rows,indent=2)+'\n')
+          print('TUR033_KEY_FETCH',len(rows))
+          PY
+      - name: Controlled Maven Model Builder offline (no lifecycle or plugin execution)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mvn --version > audit-evidence/maven-version.txt
+          mh="$(dirname "$(dirname "$(readlink -f "$(command -v mvn)")")")"
+          test -d "$mh/lib"
+          work="$(mktemp -d "$RUNNER_TEMP/ers-model.XXXXXXXX")"
+          mkdir -p audit-evidence/models
+          cat > "$work/Observe.java" <<'JAVA'
+          import java.io.*;
+          import java.nio.file.*;
+          import java.util.*;
+          import org.apache.maven.model.*;
+          import org.apache.maven.model.building.*;
+          import org.apache.maven.model.io.xpp3.MavenXpp3Writer;
+          import org.apache.maven.model.resolution.*;
+          public class Observe {
+            static class Local implements ModelResolver {
+              final Path root;
+              Local(Path root) { this.root=root; }
+              public ModelSource resolveModel(String g,String a,String v) throws UnresolvableModelException {
+                if (!g.matches("[A-Za-z0-9_.-]+") || !a.matches("[A-Za-z0-9_.-]+") || !v.matches("[A-Za-z0-9_.-]+")) throw new UnresolvableModelException("Nonliteral coordinate",g,a,v);
+                Path p=root.resolve(g+"__"+a+"__"+v+".pom");
+                if (!Files.isRegularFile(p)) throw new UnresolvableModelException("Not in bounded local POM corpus",g,a,v);
+                return new FileModelSource(p.toFile());
+              }
+              public ModelSource resolveModel(Parent p) throws UnresolvableModelException {return resolveModel(p.getGroupId(),p.getArtifactId(),p.getVersion());}
+              public ModelSource resolveModel(Dependency d) throws UnresolvableModelException {return resolveModel(d.getGroupId(),d.getArtifactId(),d.getVersion());}
+              public void addRepository(Repository r) {}
+              public void addRepository(Repository r,boolean replace) {}
+              public ModelResolver newCopy(){return new Local(root);}
+            }
+            public static void main(String[] args) throws Exception {
+              Path root=Path.of(args[0]).toAbsolutePath(), out=Path.of(args[1]).toAbsolutePath();
+              Properties env=new Properties();
+              for(String k:List.of("java.version","java.specification.version","os.name","os.arch","os.version","file.separator","path.separator","line.separator")) {
+                String v=System.getProperty(k); if(v!=null)env.setProperty(k,v);
+              }
+              try (var writer=Files.newBufferedWriter(out.resolve("results.tsv")); var files=Files.list(root)) {
+                writer.write("file\tstatus\tactive_profiles\tlicense_count\tdependency_management_count\n");
+                for(Path f:files.sorted().toList()) {
+                  String n=f.getFileName().toString();
+                  if(!n.endsWith(".pom"))continue;
+                  DefaultModelBuildingRequest req=new DefaultModelBuildingRequest();
+                  req.setModelSource(new FileModelSource(f.toFile()));
+                  req.setModelResolver(new Local(root));
+                  req.setValidationLevel(ModelBuildingRequest.VALIDATION_LEVEL_MINIMAL);
+                  req.setProcessPlugins(false);
+                  req.setSystemProperties(env);
+                  req.setUserProperties(new Properties());
+                  try {
+                    ModelBuildingResult result=new DefaultModelBuilderFactory().newInstance().build(req);
+                    Model m=result.getEffectiveModel();
+                    try(var w=Files.newBufferedWriter(out.resolve(n+".xml"))) {new MavenXpp3Writer().write(w,m);}
+                    List<String> profiles=new ArrayList<>();
+                    for(String id:result.getModelIds())for(Profile p:result.getActivePomProfiles(id))profiles.add(id+":"+p.getId());
+                    writer.write(n+"\tOBSERVED\t"+String.join(",",profiles)+"\t"+m.getLicenses().size()+"\t"+(m.getDependencyManagement()==null?0:m.getDependencyManagement().getDependencies().size())+"\n");
+                  } catch(ModelBuildingException e) {
+                    writer.write(n+"\tBLOCKED\t\t\t\n");
+                    Files.writeString(out.resolve(n+".error.txt"),e.toString()+"\n");
+                  }
+                }
+              }
+            }
+          }
+          JAVA
+          javac -cp "$mh/lib/*" -d "$work" "$work/Observe.java"
+          java -cp "$work:$mh/lib/*" Observe audit-evidence/poms audit-evidence/models
+          cat audit-evidence/models/results.tsv
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ers-tur033-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: audit-evidence/
+          if-no-files-found: error
+          retention-days: 7
