@@ -1,0 +1,315 @@
+name: TUR035 expanded models and ASM publisher evidence (not release)
+on:
+  pull_request:
+    branches: [dev/tur034-model-provenance]
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact source
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git diff --exit-code f7b530cbc96741eec8fcc65ecf79f8cae149e8bf HEAD -- . ':!.github/workflows/tur035-model-asm.yml'
+          mkdir -p audit-evidence
+          git rev-parse HEAD > audit-evidence/HEAD.txt
+      - uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fetch bounded public Maven POM evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess,zipfile,re
+          import xml.etree.ElementTree as E
+          out=pathlib.Path('audit-evidence')
+          def fetch(c,suffix,dest,limit):
+              g,a,v=c.split(':')
+              assert all(re.fullmatch(r'[A-Za-z0-9_.-]+',x) for x in (g,a,v))
+              repo='https://dl.google.com/dl/android/maven2/' if g.startswith(('com.android','androidx.')) else 'https://repo.maven.apache.org/maven2/'
+              url=repo+g.replace('.','/')+'/'+a+'/'+v+'/'+a+'-'+v+suffix
+              dest.parent.mkdir(parents=True,exist_ok=True)
+              p=subprocess.run(['curl','--fail','--silent','--show-error','--location','--proto','=https','--proto-redir','=https','--connect-timeout','10','--max-time','90','--max-filesize',str(limit),'--output',str(dest),'--write-out','%{http_code}',url],capture_output=True,text=True)
+              r={'id':c,'url':url,'http':p.stdout,'exit':p.returncode}
+              if p.returncode: dest.unlink(missing_ok=True)
+              else: r.update(file=str(dest.relative_to(out)),size=dest.stat().st_size,sha256=hashlib.sha256(dest.read_bytes()).hexdigest())
+              return r
+          pins=dict(x.split() for x in '''com.google.protobuf:protobuf-java:3.25.5 e752032157a7a39be9be3786684075452a46cd586b2865abd33e707568a4c8af
+          com.google.protobuf:protobuf-parent:3.25.5 64cc0e3ad6e85f5aec8f9dcf9341d1379e9525364ff53e23e16d8d5824673ef7
+          org.apache.commons:commons-parent:69 d50da9c39bdca823d618d1b4a03b73f196497fcb8616fd0da727c8623592a9bb
+          net.java.dev.jna:jna:5.6.0 5fe81b0255978f24616d37b10608b79498a5f3073e1d9b2038d8736a831f2608
+          net.java.dev.jna:jna-platform:5.6.0 1beb35cb4184e6c906a7e32eaebd852dd3da0a263962e99134ab945832394e28
+          net.sf.kxml:kxml2:2.3.0 31ce606f4e9518936299bb0d27c978fa61e185fd1de7c9874fe959a53e34a685
+          com.sun.xml.fastinfoset:FastInfoset:1.2.16 e147d258ab6e6691f70599a952400e6e6c7558f8c9c028dbe1be23178308e830
+          commons-io:commons-io:2.16.1 5777d292251c7895c04a4c57015683ec3b353a12486c9b3e7178e9b0b3c38fff
+          com.google.code.gson:gson:2.11.0 c0e547bea998888e6e25c5886a90e762272bc88b5275343dd2c05ded6ca2e360
+          org.slf4j:slf4j-api:1.7.30 7e0747751e9b67e19dcb5206f04ea22cc03d250c422426402eadd03513f2c314
+          org.jetbrains.kotlin:kotlin-gradle-plugins-bom:2.1.21 79398f847d6b7ca8a96a4e4639ffa22e1691248afeb4e81019e11d1bd0bb2052
+          org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.9.0 bea5511e9001f2c593ab5080df131b219ab5e2085cc5979ce583eacd4946fd78
+          org.apache:apache:31 555d0c9eaa69c042aff924927b9381e8f8174136d355eead445224452e6291cc
+          com.sun.xml.fastinfoset:fastinfoset-project:1.2.16 90582425adc1f40b41362dafb95173931225acaa5e79620d5e6bd52f646292ba
+          com.google.code.gson:gson-parent:2.11.0 8acb1f3b72a6f026916ac0735bad9aab0293d527edb7b365327def13a9367b7a
+          org.slf4j:slf4j-parent:1.7.30 11647956e48a0c5bfb3ac33f6da7e83f341002b6857efd335a505b687be34b75
+          org.eclipse.ee4j:project:1.0.5 916b4794d8d8220a59a3fdf6a64dbe794aeb23395e888b81ae36a9b5a2c591a6
+          com.google.protobuf:protobuf-bom:3.25.5 080e2984173238b50e064c226afffbb1b0233520295c790a7fd3d6ae4593f063
+          org.junit:junit-bom:5.10.2 169dd904a4b0f6520cffe658cc62292bfe9f3c14a989fa92120724cde43a9968
+          com.google.api.grpc:proto-google-common-protos:2.48.0 45eb927b22685fc11bfab69ce6ad3b439f72d816a3a7de46bd23f4ed19bf89c3
+          com.google.errorprone:error_prone_parent:2.30.0 5e8834ccc0e5ed0c72f306c250b518e6ad10d075a9b7b910cf695cba1ee02a2d
+          com.google.flatbuffers:flatbuffers-java:1.12.0 cb226baf546260770f21e8152a6aa88ba15230d739f750df480f2a668d43e0eb
+          com.google.guava:guava-parent:33.3.1-jre 55441db27e8869dfefe053059bdf478bdc7e95585642bf391f0023345fd56287
+          com.google.j2objc:j2objc-annotations:3.0.0 23b3d039e168ad89dd114698e6dd7be383f4a2c577b8877d82c73a6515e74a17
+          com.google.protobuf:protobuf-java-util:3.25.5 a09d190eaa6a79616bc5f4b5404e94b0cab559803a98c8a090c4099962f41f92
+          com.googlecode.juniversalchardet:juniversalchardet:1.0.3 7846399b35c7cd642a9b3a000c3e2d62d04eb37a4547b6933cc8b18bcc2f086b
+          com.sun.istack:istack-commons:3.0.8 a0f0517e8512f0fbcc7b8295c12f6566a3d0c2d86d655639dc662ef8c0c7ebe5
+          io.grpc:grpc-api:1.69.1 beaf2e475d5c45d0634d4d324bf84db2a8d6a92922971e6f7dc27e851c42907f
+          io.grpc:grpc-context:1.69.1 6de29bceab25a1bd0be11eea8468d0e3f1c0c476d0a533215b4fde1c8284b570
+          io.grpc:grpc-core:1.69.1 968098f4a8451bbcd3d7b88c6a8ab5b7a74ef80dfdee7a6052f352fff783b2c5
+          io.grpc:grpc-inprocess:1.69.1 febb30a5cf238237d075a3923e893992183daf171a1eb434acf132114a5f7f8a
+          io.grpc:grpc-netty:1.69.1 8f06650cc91428cc513111bfebbeabf79994185d72444b02e5dfaca38be43714
+          io.grpc:grpc-protobuf-lite:1.69.1 263f1f844d756c15db5fab8869965e33722b3f4fe907fe1c885a90e046461731
+          io.grpc:grpc-protobuf:1.69.1 bf4ca76d2ace44d9694714fbcf3fd729c98ef2e5863ab920a483c052a22f4423
+          io.grpc:grpc-stub:1.69.1 f5ad8157ec40d8a2347632965d6a03d18a48ad4625f32eb64b37a7a470ce53bb
+          io.grpc:grpc-util:1.69.1 d20d3468cb74d56be55ed3d46f63ca38ee4bca0918d9aad7277a448f6e07a5b4
+          io.perfmark:perfmark-api:0.27.0 22c175c2c1823667630c84e73225767f5970492d8e6cbffb81a6575dba472d26
+          jakarta.xml.bind:jakarta.xml.bind-api-parent:2.3.2 15a55b7d537c9f9970aead28d2af97c059f65ff6102f76bbd29f1247dd8a6dfb
+          javax.inject:javax.inject:1 943e12b100627804638fa285805a0ab788a680266531e650921ebfe4621a8bfa
+          net.java:jvnet-parent:1 281440811268e65d9e266b3cc898297e214e04f09740d0386ceeb4a8923d63bf
+          net.java:jvnet-parent:3 30f5789efa39ddbf96095aada3fc1260c4561faf2f714686717cb2dc5049475a
+          org.apache:apache:13 ff513db0361fd41237bef4784968bc15aae478d4ec0a9496f811072ccaf3841d
+          org.apache:apache:18 7831307285fd475bbc36b20ae38e7882f11c3153b1d5930f852d44eda8f33c17
+          org.apache:apache:21 af10c108da014f17cafac7b52b2b4b5a3a1c18265fa2af97a325d9143537b380
+          org.apache:apache:23 bc10624e0623f36577fac5639ca2936d3240ed152fb6d8d533ab4d270543491c
+          org.bitbucket.b_c:jose4j:0.9.5 bad024180a1b469cbd94e5f2db12841bcac5443d9545607f673cfde677c1d872
+          androidx.databinding:databinding-common:8.13.0 0bc18f912af02b790efa39ac56edb0e5bfc89eafe0997680a5acd65c98a7194e
+          androidx.databinding:databinding-compiler-common:8.13.0 2450b2b68a8e6d6f7aad00a856545b3cdfac484a6b1f0af62168404c32326d34
+          com.android.application:com.android.application.gradle.plugin:8.13.0 77c1aa4f095ccdec4b8ffaf7ace3ae676c59acfc4edfad20cc452d26fe1fa941
+          com.android.databinding:baseLibrary:8.13.0 3d92df9f731666a5651783380ed32e035cbf29330aaabcc78ab5ae63351103fa
+          com.android.tools.analytics-library:crash:31.13.0 af239423d3ced93e2ff3c3e43b57aea36bfc87973321926cd8ca2a2159eb6646
+          com.android.tools.analytics-library:protos:31.13.0 60ef0ecc139049efde203e0f16393ba24e8850dff6a7005b38dae9633549d183
+          com.android.tools.analytics-library:shared:31.13.0 b46f327e2b0d7dfef21acac495538c52ec3a53fa1b1644fa697be5e7c895bc76
+          com.android.tools.analytics-library:tracker:31.13.0 40f550681f67d183ae74904deb5b012c38c74165e899d0a332ad7da43a9ce3c0
+          com.android.tools.build:apksig:8.13.0 b39b6c4169fc42bb7d3a74e045de8203509fa377693b33b7e754e1f07c759869
+          com.android.tools.build:apkzlib:8.13.0 a7b86c76d359efee2c7eb295aad0a1c6322192ba64dd0db719e6f4dbeb7e7530
+          com.android.tools.build:builder-model:8.13.0 555f48b9a9d0994a80cb5c94590a7da36acb9c5526e76f093a207490a2149255
+          com.android.tools.build:builder-test-api:8.13.0 675435b6732f4c57b09dc0efe1c4045b9de36055553605afc9ad3af668bf8b32
+          com.android.tools.build:gradle-api:8.13.0 4bab029e73f2a0e8a038af850886b72d0fa5c6819781d80241a66f4a51be4c5a
+          com.android.tools.build:gradle-common-api:8.13.0 ef6e93f3eda284f6db6d2228bad7cf09d1907969d6bdf5255c7b763584fdb7a4
+          com.android.tools.build:gradle:8.13.0 ee4182f4b5cb6544f36d23db5d159674ca9ea3db05a8e474295afcfc6cf510da
+          com.android.tools.build:manifest-merger:31.13.0 259a57bc8a777d417a258b8ddff084ff9218990e6f7c0e6ea52646b55b7b4e98
+          com.android.tools:annotations:31.13.0 230b7d13660d688ff69bfecb5cafc09575a61c4e06d1ea5925e8a3fcad88de5b
+          com.android.tools:common:31.13.0 47842136c2ed1476a80f143f698e3934351502f4863ab4738a797d28e4b0490b
+          com.android:signflinger:8.13.0 3a4ad750243b56a875f9573b7fca78d9471594e140b5da58d7795cc865f4f2b9
+          com.android:zipflinger:8.13.0 636a966221aa1ab989fa938f06ec4ccddbb8edff419a67251b9359917f0ba252
+          org.jetbrains.kotlin.android:org.jetbrains.kotlin.android.gradle.plugin:2.1.21 57d7767806f6c0230a9a60f66818a2d4c307ed15f79def268c2367a5001f1e91
+          org.jetbrains.kotlin.jvm:org.jetbrains.kotlin.jvm.gradle.plugin:2.1.21 970656b521fe808b5c59dcb60c54bfde831172204292667bbe3fa703179ea601
+          org.jetbrains.kotlin.plugin.compose:org.jetbrains.kotlin.plugin.compose.gradle.plugin:2.1.21 113c478d0db3fdd5e32ad31bd5801d75eea8cee8eb9b31b5102c6e53f5918c8a
+          org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.1.21 cc1c2072119154bc184171b342693ff7d2c5f9dc212d1e5a4cc0993862fcd5e7
+          org.jetbrains.kotlin:kotlin-build-tools-api:2.1.21 5396a0d2606c30e03ae994a797c6f91684c6e3b2d9e9a45fd692e5e93eec0c93
+          org.jetbrains.kotlin:kotlin-gradle-plugin-annotations:2.1.21 4310292b741cdba06eea2682f185395388be3af3cb013cc8a3e81e8b93689100
+          org.jetbrains.kotlin:kotlin-tooling-core:2.1.21 45dccd36fb20cf4076f1738c99bcedf7cadd7775ed8bc716a2982bd15ce96830
+          org.jetbrains.kotlin:kotlin-util-io:2.1.21 5f37d25ae243a6b105007a07d7c8f459de337a9f387cc8b3eb754f98d642a00e
+          org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.21 c0c9f1190bd248a57d1b7536e9a84fc3fe9df180b024c3e56e51a2ee2c0bcfcd
+          org.jetbrains.kotlin:kotlin-stdlib:2.0.21 fcbada4cd2e9f39658293570ef613752331db69fd1dad1cabaa60548403e17da
+          org.ow2.asm:asm-analysis:9.8 c5747e25c72e1b07d5263c75c78ad61a626dd2458fafcafc23f81d3253ee42ed
+          org.ow2.asm:asm-commons:9.8 f793e78f01f703717d09472e56cdf212fe298970c882e2116e8e549fb6d140c2
+          org.ow2.asm:asm-tree:9.8 7149e7faa0e191296f879aeed9209c8942d398f0698d2cca1a9c628f2e2a8f77
+          org.ow2.asm:asm-util:9.8 24d0970e171e2917b83a8f0f05d50a1cdb5c82e508555b52dbcc9d3361c4f0ec
+          org.ow2.asm:asm:9.8 c1367c3bb383d7619e7f797e38df7513885f2eef04ae7b5908f68222657b5baa
+          org.ow2:ow2:1.5.1 321ddbb7ee6fe4f53dea6b4cd6db74154d6bfa42391c1f763b361b9f485acf05
+          com.android.tools.build.jetifier:jetifier-core:1.0.0-beta10 5c9d42e6b7e35d4d8d02e0a322cf26693b3ec3642b107c8f0be5a721d45a0c6d
+          com.android.tools.build.jetifier:jetifier-processor:1.0.0-beta10 33b17f396989404a49174748569bc8edf4e39a62a42a35ce93dca5c0e4ba0842
+          com.android.tools.build:aapt2-proto:8.13.0-13719691 dbd11e3c11f4f47ab208ad94de2a5bf09d3fbb4b0a84fdcf59cd02141d558f1c
+          com.android.tools.build:aaptcompiler:8.13.0 a3b77986f214acde1efdd1fefea939bb51cef547a444e0c03da69cf5dcb456c2
+          com.android.tools.build:builder:8.13.0 9f24359de3865896adb453928853572f52bfc664f3692df2a487e79f0d5c8a13
+          com.android.tools.build:bundletool:1.18.1 5c4df7b2e31f17f20e4b8dbd62a2b7865a09a49a1fd2931a359fd394ecb9b5a5
+          com.android.tools.build:gradle-settings-api:8.13.0 c2fbd8b6ef110534f50649f8b330c6d4e97960d8d5b72b7e68908c056d2a5e71
+          com.android.tools.build:transform-api:2.0.0-deprecated-use-gradle-api 7c62f3856e8abca1d79257925f26c12668693f5d95904056bbac88605cfd8575
+          com.android.tools.ddms:ddmlib:31.13.0 f68d19d3c1de32a0e8fa254de2cf9ec9bf43e681541358d55d12b36b5b115f8d
+          com.android.tools.layoutlib:layoutlib-api:31.13.0 898fd13752b13d6390cb0983c7bd23f1c8a2c50b7591e0abad14681d09eaffc3
+          com.android.tools.lint:lint-model:31.13.0 4bb6e67b868b72c25b1614b61d750982e0414cd6716172be3155ad2aa7d6fb80
+          com.android.tools.lint:lint-typedef-remover:31.13.0 f97d2b218a1bfa78c8b53c827884efabae3adf8e129791cf7dff2ff4b346f3d9
+          com.android.tools.utp:android-device-provider-ddmlib-proto:31.13.0 a90567cc8f6a68af29dce7bcb6458b61486e10d246d784c221df35a87b133f93
+          com.android.tools.utp:android-device-provider-profile-proto:31.13.0 bc4d233e67353d0afed7e88ca8c437e0c6b8f748b7b04456db5002124eaddd16
+          com.android.tools.utp:android-test-plugin-host-additional-test-output-proto:31.13.0 89b7605d0ecd9d15559a56d037af631f40b24a296b18e2cda9140d188771b588
+          com.android.tools.utp:android-test-plugin-host-apk-installer-proto:31.13.0 7d8f83513acde16ff5aff48c09d17c87a4bfec9fd9d59b0d188866a0f68699c5
+          com.android.tools.utp:android-test-plugin-host-coverage-proto:31.13.0 fd88cbcc00ad48ad200731b0654449148bf72bece66e912be3631bdd9db29c9b
+          com.android.tools.utp:android-test-plugin-host-emulator-control-proto:31.13.0 51497d3920aa7a7eee7312602853b74771d57f44d6fc0c3f18af0f6868618e00
+          com.android.tools.utp:android-test-plugin-host-logcat-proto:31.13.0 2e203c6ade1aa5d87086cb208c2d6b39193d78d81ff80c9a1e17c592b9f651ea
+          com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.13.0 41d9b13dd7b1eefd8960bab44b5fd088deef16e78d56be8b95575cf14563ae09
+          com.android.tools:dvlib:31.13.0 f56a1f7e2c196fff0226f2afd2bf4aa61d1c5bb7f0f2b27be61f3071997a898e
+          com.android.tools:repository:31.13.0 b94058e842c1b654c01dd27cf22ff88173faf3a2388eeab4407f282c62c7bb2f
+          com.android.tools:sdk-common:31.13.0 7eaa2b537986f6c8876917eed8fc17f64b6f6704e4e27b8d4732f5f29365abb0
+          com.android.tools:sdklib:31.13.0 d4883e61311ace1029c4fa0eb9f29c98cdfcfab4273cd9a070430369000068f9
+          com.google.auto.value:auto-value-annotations:1.6.2 1c76cd462fc96e7aa96dc70ce82f0d54063d6df16db35c9c7d9cc0d1a99d3fff
+          com.google.auto.value:auto-value-parent:1.6.2 27b640c82179f5cff62009c0b72033d9bc60f60e9902a66802274b7fe37fc81c
+          com.google.auto:auto-parent:6 05f740c6648165db00cf618dd56c200c4725e358e6d54f5853e0bec15734ea0a
+          com.google.code.findbugs:jsr305:3.0.2 19889dbdf1b254b2601a5ee645b8147a974644882297684c798afe5d63d78dfe
+          com.google.errorprone:error_prone_annotations:2.30.0 f713849c23b34953e854565dce8aa795cae0c1416611b720c21461322c795f86
+          com.google.guava:failureaccess:1.0.2 19ebc6f4bdb4edbb3d07b6ee994f846b54ef295582a9b5634719ffa9f31d03b2
+          com.google.guava:guava-parent:26.0-android f8698ab46ca996ce889c1afc8ca4f25eb8ac6b034dc898d4583742360016cc04
+          com.google.guava:guava:33.3.1-jre 313b67fc13eb3b0634eda715a1229971f5de9b8188bc280762815b83a275f193
+          com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava 18d4b1db26153d4e55079ce1f76bb1fe05cdb862ef9954a88cbcc4ff38b8679b
+          io.netty:netty-buffer:4.1.110.Final 710ac19cc01cd80df6be9a3faad3c222b4a1a32f4b55137be07b6099d5da3562
+          io.netty:netty-codec-http2:4.1.110.Final 29d2f6c26c3cca9fe8393671707fe8ef9c3e31020a2dfe06b82c426499c25837
+          io.netty:netty-codec-http:4.1.110.Final 51ae990af14a321db6d3d6884b917b7d4363eb60dddc0f1493b18021a142e7ad
+          io.netty:netty-codec-socks:4.1.110.Final ffe57b316191dd4f96bee66c5709c13cbdb4ecab085c010c8db0c6aa809abf6c
+          io.netty:netty-codec:4.1.110.Final a806bb536bb323665baff7cd1223f2b272a2d4717ab4f9b12361086daae5df3e
+          io.netty:netty-common:4.1.110.Final 7d417f5335304dae1ea08a06586038c83fe8ad84c1d35baa15ed11921cef7920
+          io.netty:netty-handler-proxy:4.1.110.Final c613cb4e7e06f42efa31db8d8b2a339ed8bf41f00c46d38d0909a4c06c656dcf
+          io.netty:netty-handler:4.1.110.Final 4d43c13d14f5635a2f8b0d5094d7a31c509ee0f52c724eba0ef30cffe3ea1555
+          io.netty:netty-parent:4.1.110.Final 685adaf373666fc15427c810f8aff3a4fe194a97c7ed74b69d07c548f0d42f1c
+          io.netty:netty-resolver:4.1.110.Final 655f34192e8c7618b3c5a79e488e4daa35def41b0d16d45fa36523c3b4c9f641
+          io.netty:netty-transport-native-unix-common:4.1.110.Final ea18ce04c9a97ac0c51f4e397b185229fd95997e90b11339adcf7c51946d53d8
+          io.netty:netty-transport:4.1.110.Final 30f5da0e7646f1840d632f88615c8b9d8205499d68559b9c4547b3b04a0683cd
+          org.sonatype.oss:oss-parent:7 b51f8867c92b6a722499557fc3a1fdea77bdf9ef574722fe90ce436a29559454
+          org.sonatype.oss:oss-parent:9 fb40265f982548212ff82e362e59732b2187ec6f0d80182885c14ef1f982827a'''.splitlines())
+          rows=[]
+          for c,pin in pins.items():
+              r=fetch(c,'.pom',out/'poms'/(c.replace(':','__')+'.pom'),2000000)
+              r['historical_sha256']=pin
+              r['match']=r.get('sha256')==pin if pin!='NEW' else None
+              if r['exit']==0:
+                  root=E.fromstring((out/r['file']).read_bytes())
+                  p=root.find('{*}parent')
+                  r['parent']=':'.join(p.findtext('{*}'+k) or '?' for k in ('groupId','artifactId','version')) if p is not None else None
+              rows.append(r)
+          (out/'pom-fetch.json').write_text(json.dumps(rows,indent=2)+'\n')
+          assert all(r['exit']==0 and r['match'] is not False for r in rows)
+          jars=dict(x.split() for x in '''org.ow2.asm:asm-commons:9.8 3301a1c1cb4c59fcc5292648dac1d7c5aed4c0f067dfbe88873b8cdfe77404f4
+          org.ow2.asm:asm-util:9.8 8ba0460ecb28fd0e2980e5f3ef3433a513a457bc077f81a53bdc75b587a08d15
+          org.ow2.asm:asm-analysis:9.8 e640732fbcd3c6271925a504f125e38384688f4dfbbf92c8622dfcee0d09edb9
+          com.android.tools.build:gradle-api:8.13.0 3fec7962a3109f0a6b0b6e27c89ffcee75c88096263f1910d475f2e3b515757e
+          com.android.tools.build:builder-model:8.13.0 1a19049980056b7b1321e2c1e0cff6e9f31362bdd833ea7b3f25ea87afb77f50
+          com.android.tools.build:apkzlib:8.13.0 29091c9457252f997ddfeafb33dd65a373ad45840128f945832d8eafd9118561
+          com.android:signflinger:8.13.0 c1dca2c683634ee1a294298f9c7179578af6a86e080bdc40f961915bc5c8142f
+          com.android:zipflinger:8.13.0 07060069c35e469d7c343abc15f1d6362bc1356b81bf462539db88a53ed653f1'''.splitlines())
+          jrows=[]
+          for c,pin in jars.items():
+              name=c.replace(':','__')
+              r=fetch(c,'.jar',out/'jars'/(name+'.jar'),30000000)
+              r['historical_sha256']=pin; r['match']=r.get('sha256')==pin
+              r['signature']=fetch(c,'.jar.asc',out/'signatures'/(name+'.asc'),2000000)
+              r['sources']=fetch(c,'-sources.jar',out/'sources'/(name+'.jar'),30000000)
+              if r['exit']==0:
+                  with zipfile.ZipFile(out/r['file']) as z:
+                      r['entries']=len(z.namelist());r['crc_ok']=z.testzip() is None
+                      r['notices']=[]
+                      for n in z.namelist():
+                          if not n.endswith('/') and any(k in n.upper().split('/')[-1] for k in ('LICENSE','NOTICE','COPYING')):
+                              if z.getinfo(n).file_size>2000000: continue
+                              data=z.read(n)
+                              f=out/'notices'/name/(str(len(r['notices']))+'.txt')
+                              f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(data)
+                              r['notices'].append({'member':n,'file':str(f.relative_to(out)),'sha256':hashlib.sha256(data).hexdigest(),'size':len(data)})
+              jrows.append(r)
+          (out/'jar-fetch.json').write_text(json.dumps(jrows,indent=2)+'\n')
+          k=fetch('net.sf.kxml:kxml2:2.3.0','.jar.asc',out/'kxml2.asc',2000000)
+          (out/'kxml2-signature.json').write_text(json.dumps(k,indent=2)+'\n')
+          support=[]
+          for name,url in [
+              ('asm-KEY.txt','https://asm.ow2.io/KEY.txt'),
+              ('asm-keyserver.asc','https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xA5BD02B93E7A40482EB1D66A5F69AD087600B22C'),
+              ('asm-LICENSE.txt','https://asm.ow2.io/LICENSE.txt'),
+              ('xmlpull-LICENSE.txt','https://www.xmlpull.org/v1/download/unpacked/LICENSE.txt'),
+              ('slf4j-official.pgp','https://www.slf4j.org/public-keys/ceki-public-key.pgp')]:
+              p=out/'support'/name
+              p.parent.mkdir(parents=True,exist_ok=True)
+              proc=subprocess.run(['curl','--fail','--silent','--show-error','--location','--proto','=https','--proto-redir','=https','--connect-timeout','10','--max-time','60','--max-filesize','2000000','--output',str(p),'--write-out','%{http_code}',url],capture_output=True,text=True)
+              row={'url':url,'exit':proc.returncode,'http':proc.stdout}
+              if proc.returncode: p.unlink(missing_ok=True)
+              else: row.update(file=str(p.relative_to(out)),size=p.stat().st_size,sha256=hashlib.sha256(p.read_bytes()).hexdigest())
+              support.append(row)
+          for suffix,name in [('.pom','xmlpull.pom'),('.jar','xmlpull.jar'),('-sources.jar','xmlpull-sources.jar')]:
+              support.append(fetch('xmlpull:xmlpull:1.1.3.1',suffix,out/'support'/name,2000000))
+          (out/'support-fetch.json').write_text(json.dumps(support,indent=2)+'\n')
+          print('TUR035_FETCH',len(rows),len(jrows))
+          PY
+      - name: Controlled Maven Model Builder offline (no lifecycle or plugin execution)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mvn --version > audit-evidence/maven-version.txt
+          mh="$(dirname "$(dirname "$(readlink -f "$(command -v mvn)")")")"
+          test -d "$mh/lib"
+          work="$(mktemp -d "$RUNNER_TEMP/ers-model.XXXXXXXX")"
+          mkdir -p audit-evidence/models
+          cat > "$work/Observe.java" <<'JAVA'
+          import java.io.*;
+          import java.nio.file.*;
+          import java.util.*;
+          import org.apache.maven.model.*;
+          import org.apache.maven.model.building.*;
+          import org.apache.maven.model.io.xpp3.MavenXpp3Writer;
+          import org.apache.maven.model.resolution.*;
+          public class Observe {
+            static class Local implements ModelResolver {
+              final Path root;
+              Local(Path root) { this.root=root; }
+              public ModelSource resolveModel(String g,String a,String v) throws UnresolvableModelException {
+                if (!g.matches("[A-Za-z0-9_.-]+") || !a.matches("[A-Za-z0-9_.-]+") || !v.matches("[A-Za-z0-9_.-]+")) throw new UnresolvableModelException("Nonliteral coordinate",g,a,v);
+                Path p=root.resolve(g+"__"+a+"__"+v+".pom");
+                if (!Files.isRegularFile(p)) throw new UnresolvableModelException("Not in bounded local POM corpus",g,a,v);
+                return new FileModelSource(p.toFile());
+              }
+              public ModelSource resolveModel(Parent p) throws UnresolvableModelException {return resolveModel(p.getGroupId(),p.getArtifactId(),p.getVersion());}
+              public ModelSource resolveModel(Dependency d) throws UnresolvableModelException {return resolveModel(d.getGroupId(),d.getArtifactId(),d.getVersion());}
+              public void addRepository(Repository r) {}
+              public void addRepository(Repository r,boolean replace) {}
+              public ModelResolver newCopy(){return new Local(root);}
+            }
+            public static void main(String[] args) throws Exception {
+              Path root=Path.of(args[0]).toAbsolutePath(), out=Path.of(args[1]).toAbsolutePath();
+              Properties env=new Properties();
+              for(String k:List.of("java.version","java.specification.version","os.name","os.arch","os.version","file.separator","path.separator","line.separator")) {
+                String v=System.getProperty(k); if(v!=null)env.setProperty(k,v);
+              }
+              try (var writer=Files.newBufferedWriter(out.resolve("results.tsv")); var files=Files.list(root)) {
+                writer.write("file\tstatus\tactive_profiles\tlicense_count\tdependency_management_count\n");
+                for(Path f:files.sorted().toList()) {
+                  String n=f.getFileName().toString();
+                  if(!n.endsWith(".pom"))continue;
+                  DefaultModelBuildingRequest req=new DefaultModelBuildingRequest();
+                  req.setModelSource(new FileModelSource(f.toFile()));
+                  req.setModelResolver(new Local(root));
+                  req.setValidationLevel(ModelBuildingRequest.VALIDATION_LEVEL_MINIMAL);
+                  req.setProcessPlugins(false);
+                  req.setSystemProperties(env);
+                  req.setUserProperties(new Properties());
+                  try {
+                    ModelBuildingResult result=new DefaultModelBuilderFactory().newInstance().build(req);
+                    Model m=result.getEffectiveModel();
+                    try(var w=Files.newBufferedWriter(out.resolve(n+".xml"))) {new MavenXpp3Writer().write(w,m);}
+                    List<String> profiles=new ArrayList<>();
+                    for(String id:result.getModelIds())for(Profile p:result.getActivePomProfiles(id))profiles.add(id+":"+p.getId());
+                    writer.write(n+"\tOBSERVED\t"+String.join(",",profiles)+"\t"+m.getLicenses().size()+"\t"+(m.getDependencyManagement()==null?0:m.getDependencyManagement().getDependencies().size())+"\n");
+                  } catch(ModelBuildingException e) {
+                    writer.write(n+"\tBLOCKED\t\t\t\n");
+                    Files.writeString(out.resolve(n+".error.txt"),e.toString()+"\n");
+                  }
+                }
+              }
+            }
+          }
+          JAVA
+          javac -cp "$mh/lib/*" -d "$work" "$work/Observe.java"
+          java -cp "$work:$mh/lib/*" Observe audit-evidence/poms audit-evidence/models
+          cat audit-evidence/models/results.tsv
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ers-tur035-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: audit-evidence/
+          if-no-files-found: error
+          retention-days: 7
