@@ -1,0 +1,102 @@
+name: TUR039 distribution and metadata observations (not release)
+on:
+  pull_request:
+    branches: [dev/tur038-platform-provenance]
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact source
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git diff --exit-code 7bf799180c22d53e84c462d218861e73e3407d3a HEAD -- . ':!.github/workflows/tur039-distribution-evidence.yml'
+          mkdir -p audit-evidence
+          git rev-parse HEAD > audit-evidence/HEAD.txt
+      - name: Collect bounded public evidence without executing distributions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess,zipfile,re
+          import xml.etree.ElementTree as E
+          out=pathlib.Path('audit-evidence')
+          def fetch(c,suffix,dest,limit):
+              g,a,v=c.split(':')
+              assert all(re.fullmatch(r'[A-Za-z0-9_.-]+',x) for x in (g,a,v))
+              repo='https://dl.google.com/dl/android/maven2/' if g.startswith(('com.android','androidx.','com.google.testing.platform')) else 'https://repo.maven.apache.org/maven2/'
+              url=repo+g.replace('.','/')+'/'+a+'/'+v+'/'+a+'-'+v+suffix
+              dest.parent.mkdir(parents=True,exist_ok=True)
+              p=subprocess.run(['curl','--fail','--silent','--show-error','--location','--proto','=https','--proto-redir','=https','--connect-timeout','10','--max-time','90','--max-filesize',str(limit),'--output',str(dest),'--write-out','%{http_code}',url],capture_output=True,text=True)
+              r={'id':c,'url':url,'http':p.stdout,'exit':p.returncode}
+              if p.returncode: dest.unlink(missing_ok=True)
+              else: r.update(file=str(dest.relative_to(out)),size=dest.stat().st_size,sha256=hashlib.sha256(dest.read_bytes()).hexdigest())
+              return r
+          jars=dict(x.split() for x in '''com.android.tools:sdk-common:31.13.0 8cfdf99d6f17689e7dd3bcf1834d734f6dd1c64d8c43904632c65d5469565934
+          com.android.tools:sdklib:31.13.0 def9b0e7f44e54add385cac1715483724f827f166511ebc0c10319742aa80865
+          com.android.tools:repository:31.13.0 e9509b30d088e899948f8cb0d73293c1efd2e1f121fccbbe25d533b648b93fa1
+          com.android.tools.ddms:ddmlib:31.13.0 839957f961100713ea0eed628a8684cc39aa479631c36249793e6df7e0cd63d8
+          com.android.tools.layoutlib:layoutlib-api:31.13.0 d06bc650247632a4a4e6596b87312019f45e900267c5476c47a5bfa6e3fd3132
+          com.android.tools:dvlib:31.13.0 e3cf3fdc947788dee8d5baa76cb72a66571174bc4741edf0e3bab97a7ca90e1b
+          com.android.tools:common:31.13.0 b4b6f4ba94843c86e1365f294d9085b5f4f14f63fccd0f0e10da7fdbfa4c3d04
+          com.android.tools.lint:lint-typedef-remover:31.13.0 4a3ba3babfd79e6fc67bcef647fb4ecfeaf59b481b108f7c2eba4d1c5c6dea8e'''.splitlines())
+          jrows=[]
+          for c,pin in jars.items():
+              name=c.replace(':','__')
+              r=fetch(c,'.jar',out/'jars'/(name+'.jar'),30000000)
+              r['historical_sha256']=pin; r['match']=r.get('sha256')==pin
+              r['signature']=fetch(c,'.jar.asc',out/'signatures'/(name+'.asc'),2000000)
+              r['sources']=fetch(c,'-sources.jar',out/'sources'/(name+'.jar'),30000000)
+              if r['exit']==0:
+                  with zipfile.ZipFile(out/r['file']) as z:
+                      r['entries']=len(z.namelist());r['crc_ok']=z.testzip() is None
+                      r['notices']=[]
+                      for n in z.namelist():
+                          if not n.endswith('/') and any(k in n.upper().split('/')[-1] for k in ('LICENSE','NOTICE','COPYING')):
+                              if z.getinfo(n).file_size>2000000: continue
+                              data=z.read(n)
+                              f=out/'notices'/name/(str(len(r['notices']))+'.txt')
+                              f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(data)
+                              r['notices'].append({'member':n,'file':str(f.relative_to(out)),'sha256':hashlib.sha256(data).hexdigest(),'size':len(data)})
+              jrows.append(r)
+          (out/'jar-fetch.json').write_text(json.dumps(jrows,indent=2)+'\n')
+          support=[]
+          def raw(name,url,limit):
+              dest=out/'support'/name
+              dest.parent.mkdir(parents=True,exist_ok=True)
+              p=subprocess.run(['curl','--fail','--silent','--show-error','--location','--proto','=https','--proto-redir','=https','--connect-timeout','10','--max-time','90','--max-filesize',str(limit),'--output',str(dest),'--write-out','%{http_code}',url],capture_output=True,text=True)
+              r={'url':url,'http':p.stdout,'exit':p.returncode}
+              if p.returncode: dest.unlink(missing_ok=True)
+              else: r.update(file=str(dest.relative_to(out)),size=dest.stat().st_size,sha256=hashlib.sha256(dest.read_bytes()).hexdigest(),sha512=hashlib.sha512(dest.read_bytes()).hexdigest())
+              support.append(r)
+          for version in ('3.10.2','3.9.16'):
+              name='apache-maven-'+version+'-bin.zip'
+              for suffix in ('','.sha512','.asc'):
+                  raw(name+suffix,'https://downloads.apache.org/maven/maven-3/'+version+'/binaries/'+name+suffix,20000000)
+          raw('maven-KEYS','https://downloads.apache.org/maven/KEYS',5000000)
+          for c in ('org.jetbrains.kotlin:fus-statistics-gradle-plugin:2.1.21','org.jetbrains.kotlin:kotlin-gradle-plugin-api:2.1.21','org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.1.21','org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.21'):
+              support.append(fetch(c,'.module',out/'metadata'/(c.replace(':','__')+'.module'),5000000))
+          for c in ('net.sf.kxml:kxml2:2.3.0','com.android.tools.build.jetifier:jetifier-core:1.0.0-beta10','com.android.tools.build.jetifier:jetifier-processor:1.0.0-beta10'):
+              for suffix in ('.jar.asc','-sources.jar.asc','.pom.asc'):
+                  support.append(fetch(c,suffix,out/'signature-candidates'/(c.replace(':','__')+suffix),2000000))
+          raw('xmlpull-1.1.3.1.zip','https://gitee.com/openeuler/xmlpull/repository/archive/v1.1.3.1.zip',10000000)
+          (out/'support-fetch.json').write_text(json.dumps(support,indent=2)+'\n')
+          assert all(r['match'] and r.get('crc_ok') for r in jrows), 'historical binary pin or CRC gate'
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ers-tur039-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: audit-evidence/
+          if-no-files-found: error
+          retention-days: 7
