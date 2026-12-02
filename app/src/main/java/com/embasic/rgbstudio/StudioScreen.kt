@@ -74,7 +74,7 @@ private fun StudioTheme.scheme()=when(this){
                         DiagnosticsPanel(identity,status,busy,permissionMessage,refresh,requestPermission,l)
                     }
                     StudioPage.EFFECTS->CatalogPanel(model,{model=it},l)
-                    StudioPage.STUDIO->{ManualPanel(model,{model=it},l);HorizontalDivider();TimelinePanel(l)}
+                    StudioPage.STUDIO->{ManualPanel(model,{model=it},l);HorizontalDivider();RgbDevicePreviewPanel(model.manual.first.color,model.manual.first.brightness,l);HorizontalDivider();TimelinePanel(l)}
                     StudioPage.AUTOMATION->AutomationPanel(l)
                     StudioPage.SETTINGS->{
                         Text(l.text("Dil","Language"),style=MaterialTheme.typography.titleMedium)
@@ -159,4 +159,26 @@ private fun StudioTheme.scheme()=when(this){
     OutlinedButton(onClick={update(model.solidColor(model.manual.first.color))}){Text(l.text("LED 1 rengini iki halkaya uygula","Apply LED 1 color to both rings"))}
     Button(onClick={update(model.clearManual())}){Text(l.text("Önizlemeyi temizle","Clear preview"))}
     Text(l.text("%0–20 yalnızca ekran örneği sınırıdır.","0–20% is a screen-preview limit only."))
+}
+
+/** Explicit schematic preview, independent from the read-only device diagnostics. */
+@Composable private fun RgbDevicePreviewPanel(color:Rgb,brightness:Int,l:StudioLanguage){
+    var selected by rememberSaveable { mutableStateOf("poco-x8-pro-max") }
+    val profiles=remember { RgbOnlyPreview.profiles() }
+    val options=listOf("generic" to l.text("Genel ekran örneği","Generic screen sample"))+
+        profiles.map{it.id to (it.label+if(it.evidence==RgbEvidence.WAIT_RGB) " · WAIT_RGB" else "")}
+    val key=if(options.any{it.first==selected}) selected else "generic"
+    val sample=RgbOnlyPreview.sample(key,color,brightness.coerceIn(0,20))
+    Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Text(l.text("RGB cihaz önizlemesi","RGB device preview"),style=MaterialTheme.typography.titleMedium)
+        Text(l.text("Araştırma profili seçimi; cihaz tespiti veya donanım uyumluluğu değildir.","Research profile selection; not device detection or hardware compatibility."))
+        ChoiceMenu(l.text("Profil","Profile"),key,options){selected=it}
+        Text(sample.profile?.label ?: l.text("Genel ekran örneği","Generic screen sample"))
+        sample.profile?.productCode?.let { Text(l.text("Belgeli ürün kodu (çalışma anı kimliği değil): ","Documented product code (not runtime identity): ")+it) }
+        Canvas(Modifier.fillMaxWidth().height(72.dp).semantics { contentDescription=l.text("Statik RGB ekran örneği","Static RGB screen sample") }){
+            drawCircle(sample.displayColor.uiColor(),minOf(size.width,size.height)*.35f,style=Stroke(minOf(size.width,size.height)*.12f))
+        }
+        Text(l.text("LED 1 manuel rengi · ","LED 1 manual color · ")+ColorMath.hex(color)+" · "+sample.brightness+"%")
+        Text(l.text("Yetkili API doğrulanmadı · Fiziksel LED kilitli","Authorized API unverified · Physical LED locked"))
+    }}
 }
