@@ -659,6 +659,7 @@ jobs:
           mvn=shutil.which('mvn.cmd' if os.name=='nt' else 'mvn')
           assert mvn
           home=pathlib.Path(os.environ.get('MAVEN_HOME') or os.environ.get('M2_HOME') or pathlib.Path(mvn).resolve().parent.parent)
+          if not (home/'lib').is_dir() and (home/'libexec'/'lib').is_dir(): home=home/'libexec'
           assert (home/'lib').is_dir(), str(home)
           (out/'maven-version.txt').write_text(subprocess.check_output([mvn,'--version'],text=True,encoding='utf-8',errors='replace'))
           (out/'runner.json').write_text(json.dumps({'platform':platform.platform(),'machine':platform.machine(),'runner_os':os.environ.get('RUNNER_OS'),'java_version':subprocess.check_output(['java','-version'],stderr=subprocess.STDOUT,text=True)},indent=2))
