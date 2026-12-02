@@ -51,5 +51,15 @@ fun main() {
     test("split probe rejected") { check(ProbeBlock.FRAME in StaticProbeGate.blockers(snapshot,valid.copy(second=b),true,true)) }
     test("read only backend cannot write") { check(ReadOnlyHardwareBackend().apply(valid)==Outcome.REJECTED) }
     test("read only backend cannot assert off") { check(ReadOnlyHardwareBackend().stop()==Outcome.UNAVAILABLE && !ReadOnlyHardwareBackend().capabilities.physicalVerified) }
+    test("RGB-only catalog exact count and unique IDs") { val p=RgbOnlyPreview.profiles(); check(p.size==45 && p.map{it.id}.distinct().size==45) }
+    test("RGB-only documented and wait counts") { val p=RgbOnlyPreview.profiles(); check(p.count{it.evidence==RgbEvidence.RGB_DOCUMENTED}==44 && p.count{it.evidence==RgbEvidence.WAIT_RGB}==1) }
+    test("RGB-only all profiles remain locked") { RgbOnlyPreview.profiles().forEach { p-> val s=RgbOnlyPreview.sample(p.id,a,20); check(s.physicalLocked && !s.runtimeVerified && !s.authorizedApiVerified) } }
+    test("RGB-only explicit selection") { check(RgbOnlyPreview.sample("poco-x8-pro-max",a,20).profile?.productCode=="2602BPC18G") }
+    test("RGB-only unknown and marketing name fallback") { listOf(null,"unknown","POCO X8 Pro Max","2602BPC18G").forEach { check(RgbOnlyPreview.sample(it,a,20).profile==null) } }
+    test("RGB-only wait fallback") { check(RgbOnlyPreview.sample("infinix-note-40-pro-5g",a,20).profile==null) }
+    test("RGB-only brightness range rejects") { listOf(-1,21,100).forEach { check(runCatching { RgbOnlyPreview.sample(null,a,it) }.isFailure) } }
+    test("RGB-only zero is screen black") { check(RgbOnlyPreview.sample(null,a,0).displayColor==Rgb.OFF) }
+    test("RGB-only bounded screen scaling") { check(RgbOnlyPreview.sample(null,Rgb(255,128,0),20).displayColor==Rgb(51,25,0)) }
+    test("RGB-only no change to physical gate") { check(ReadOnlyHardwareBackend().apply(valid)==Outcome.REJECTED && ProbeBlock.TRANSPORT_DISABLED in StaticProbeGate.blockers(snapshot,valid,true,true,ProbeEvidence(true,true,true,true,true))) }
     println("TOTAL $count PASS; JVM ONLY")
 }
