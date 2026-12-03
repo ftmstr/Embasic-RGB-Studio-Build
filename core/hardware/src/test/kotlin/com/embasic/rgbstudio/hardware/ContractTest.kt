@@ -61,5 +61,11 @@ fun main() {
     test("RGB-only zero is screen black") { check(RgbOnlyPreview.sample(null,a,0).displayColor==Rgb.OFF) }
     test("RGB-only bounded screen scaling") { check(RgbOnlyPreview.sample(null,Rgb(255,128,0),20).displayColor==Rgb(51,25,0)) }
     test("RGB-only no change to physical gate") { check(ReadOnlyHardwareBackend().apply(valid)==Outcome.REJECTED && ProbeBlock.TRANSPORT_DISABLED in StaticProbeGate.blockers(snapshot,valid,true,true,ProbeEvidence(true,true,true,true,true))) }
+    test("RGB projection twelve codes") { check(RgbOnlyPreview.profiles().count{it.productCode!=null}==12) }
+    test("RGB projection ASUS codes") { val p=RgbOnlyPreview.profiles().associateBy{it.id}; check(p["asus-rog-phone-6"]?.productCode=="AI2201" && p["asus-rog-phone-7"]?.productCode=="AI2205" && p["asus-rog-phone-8"]?.productCode=="AI2401") }
+    test("RGB geometry types") { check(RgbOnlyPreview.profiles().map{it.geometry}.toSet()==RgbGeometry.values().toSet()) }
+    test("RGB geometry fallback") { listOf(null,"unknown","infinix-note-40-pro-5g","AI2201").forEach{check(RgbOnlyPreview.sample(it,a,20).geometry==RgbGeometry.GENERIC)} }
+    test("RGB geometry known triangle") { check(RgbOnlyPreview.sample("black-shark-4-pro",a,20).geometry==RgbGeometry.TRIANGLE) }
+    test("RGB all geometry remains locked and static") { RgbOnlyPreview.profiles().forEach{val s=RgbOnlyPreview.sample(it.id,a,0);check(s.physicalLocked && !s.runtimeVerified && !s.authorizedApiVerified && s.displayColor==Rgb.OFF)} }
     println("TOTAL $count PASS; JVM ONLY")
 }
