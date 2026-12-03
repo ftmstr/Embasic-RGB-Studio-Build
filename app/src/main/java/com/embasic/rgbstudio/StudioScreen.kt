@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
@@ -176,8 +177,22 @@ private fun StudioTheme.scheme()=when(this){
         Text(sample.profile?.label ?: l.text("Genel ekran örneği","Generic screen sample"))
         sample.profile?.productCode?.let { Text(l.text("Belgeli ürün kodu (çalışma anı kimliği değil): ","Documented product code (not runtime identity): ")+it) }
         Canvas(Modifier.fillMaxWidth().height(72.dp).semantics { contentDescription=l.text("Statik RGB ekran örneği","Static RGB screen sample") }){
-            drawCircle(sample.displayColor.uiColor(),minOf(size.width,size.height)*.35f,style=Stroke(minOf(size.width,size.height)*.12f))
+            val c=sample.displayColor.uiColor()
+            val r=minOf(size.width,size.height)*.30f
+            val x=size.width/2
+            val y=size.height/2
+            val w=r*.17f
+            fun line(ax:Float,ay:Float,bx:Float,by:Float) = drawLine(c,Offset(x+ax*r,y+ay*r),Offset(x+bx*r,y+by*r),strokeWidth=w)
+            when(sample.geometry){
+                RgbGeometry.GENERIC -> drawCircle(c,r,style=Stroke(w))
+                RgbGeometry.DUAL_RING -> listOf(-1.15f,1.15f).forEach { drawCircle(c,r*.8f,Offset(x+it*r,y),style=Stroke(w)) }
+                RgbGeometry.LOGO -> { line(-1f,-.6f,0f,.5f); line(0f,.5f,1f,-.6f); line(0f,.5f,0f,1f) }
+                RgbGeometry.TRIANGLE -> { line(-1f,-.7f,1f,-.7f); line(1f,-.7f,0f,.95f); line(0f,.95f,-1f,-.7f) }
+                RgbGeometry.WINDOW -> drawRect(c,Offset(x-r,y-r*.6f),Size(2*r,1.2f*r),style=Stroke(w))
+                RgbGeometry.GAMING -> { drawCircle(c,r*.65f,style=Stroke(w)); line(-1.4f,-.9f,-1.4f,.9f); line(1.4f,-.9f,1.4f,.9f) }
+            }
         }
+        Text(l.text("Şematik biçim (gerçek yerleşim veya bağımsız bölge değil): ","Schematic shape (not actual layout or independent zones): ")+sample.geometry.name)
         Text(l.text("LED 1 manuel rengi · ","LED 1 manual color · ")+ColorMath.hex(color)+" · "+sample.brightness+"%")
         Text(l.text("Yetkili API doğrulanmadı · Fiziksel LED kilitli","Authorized API unverified · Physical LED locked"))
     }}
