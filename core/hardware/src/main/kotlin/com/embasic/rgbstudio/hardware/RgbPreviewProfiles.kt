@@ -3,7 +3,7 @@ package com.embasic.rgbstudio.hardware
 
 /** Public research labels only, not runtime device identification or API authorization. */
 enum class RgbEvidence { RGB_DOCUMENTED, WAIT_RGB }
-enum class RgbGeometry { GENERIC, DUAL_RING, LOGO, TRIANGLE, WINDOW, GAMING }
+enum class RgbGeometry { GENERIC, DUAL_RING, LOGO, TRIANGLE, WINDOW, GAMING, X_RGB, STRIP_RGB, DIGITS_03 }
 data class RgbPreviewProfile(val id: String, val label: String, val productCode: String?, val evidence: RgbEvidence, val geometry: RgbGeometry)
 data class RgbPreviewSample(val profile: RgbPreviewProfile?, val color: Rgb, val brightness: Int) {
     init { require(brightness in 0..20) }
@@ -20,5 +20,23 @@ object RgbOnlyPreview {
     fun sample(selectedId: String?, color: Rgb, brightness: Int): RgbPreviewSample {
         val profile = catalog.firstOrNull { it.id == selectedId && it.evidence == RgbEvidence.RGB_DOCUMENTED }
         return RgbPreviewSample(profile, color, brightness)
+    }
+}
+
+/** Normalized schematic segments, not device measurements or independent hardware zones. */
+data class RgbPreviewSegment(val ax: Float, val ay: Float, val bx: Float, val by: Float) {
+    init { require(listOf(ax, ay, bx, by).all { it.isFinite() && it in -1f..1f }) }
+}
+object RgbSchematic {
+    fun segments(geometry: RgbGeometry): List<RgbPreviewSegment> = when (geometry) {
+        RgbGeometry.X_RGB -> listOf(RgbPreviewSegment(-.85f,-.8f,.85f,.8f),RgbPreviewSegment(-.85f,.8f,.85f,-.8f))
+        RgbGeometry.STRIP_RGB -> listOf(RgbPreviewSegment(-.9f,.25f,.9f,-.25f))
+        // Only the color-adjustable 03 motif. No battery bar or non-color-adjustable fan-like light.
+        RgbGeometry.DIGITS_03 -> listOf(
+            RgbPreviewSegment(-.9f,-.7f,-.2f,-.7f),RgbPreviewSegment(-.2f,-.7f,-.2f,.7f),
+            RgbPreviewSegment(-.2f,.7f,-.9f,.7f),RgbPreviewSegment(-.9f,.7f,-.9f,-.7f),
+            RgbPreviewSegment(.2f,-.7f,.9f,-.7f),RgbPreviewSegment(.9f,-.7f,.9f,.7f),
+            RgbPreviewSegment(.2f,0f,.9f,0f),RgbPreviewSegment(.2f,.7f,.9f,.7f))
+        else -> emptyList()
     }
 }
