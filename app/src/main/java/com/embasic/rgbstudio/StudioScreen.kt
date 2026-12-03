@@ -184,6 +184,8 @@ private fun StudioTheme.scheme()=when(this){
             val w=r*.17f
             fun line(ax:Float,ay:Float,bx:Float,by:Float) = drawLine(c,Offset(x+ax*r,y+ay*r),Offset(x+bx*r,y+by*r),strokeWidth=w)
             when(sample.geometry){
+                RgbGeometry.X_RGB, RgbGeometry.STRIP_RGB, RgbGeometry.DIGITS_03 ->
+                    RgbSchematic.segments(sample.geometry).forEach { line(it.ax,it.ay,it.bx,it.by) }
                 RgbGeometry.GENERIC -> drawCircle(c,r,style=Stroke(w))
                 RgbGeometry.DUAL_RING -> listOf(-1.15f,1.15f).forEach { drawCircle(c,r*.8f,Offset(x+it*r,y),style=Stroke(w)) }
                 RgbGeometry.LOGO -> { line(-1f,-.6f,0f,.5f); line(0f,.5f,1f,-.6f); line(0f,.5f,0f,1f) }

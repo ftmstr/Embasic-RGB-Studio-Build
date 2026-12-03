@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "catalog/rgb-preview.json"
 TARGET = ROOT / "core/hardware/src/main/kotlin/com/embasic/rgbstudio/hardware/GeneratedRgbPreview.kt"
-GEOMETRIES = {"GENERIC", "DUAL_RING", "LOGO", "TRIANGLE", "WINDOW", "GAMING"}
+GEOMETRIES = {"GENERIC", "DUAL_RING", "LOGO", "TRIANGLE", "WINDOW", "GAMING", "X_RGB", "STRIP_RGB", "DIGITS_03"}
 EXPECTED_COUNT = 49
 RESEARCH_SHA256 = "c224b010d60457837a26fdd5407de5ec5ef7ba096041d04724abe7b40270a0a7"
 
