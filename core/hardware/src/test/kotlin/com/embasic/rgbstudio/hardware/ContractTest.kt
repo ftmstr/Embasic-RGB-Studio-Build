@@ -51,8 +51,8 @@ fun main() {
     test("split probe rejected") { check(ProbeBlock.FRAME in StaticProbeGate.blockers(snapshot,valid.copy(second=b),true,true)) }
     test("read only backend cannot write") { check(ReadOnlyHardwareBackend().apply(valid)==Outcome.REJECTED) }
     test("read only backend cannot assert off") { check(ReadOnlyHardwareBackend().stop()==Outcome.UNAVAILABLE && !ReadOnlyHardwareBackend().capabilities.physicalVerified) }
-    test("RGB-only catalog exact count and unique IDs") { val p=RgbOnlyPreview.profiles(); check(p.size==47 && p.map{it.id}.distinct().size==47) }
-    test("RGB-only documented and wait counts") { val p=RgbOnlyPreview.profiles(); check(p.count{it.evidence==RgbEvidence.RGB_DOCUMENTED}==46 && p.count{it.evidence==RgbEvidence.WAIT_RGB}==1) }
+    test("RGB-only catalog exact count and unique IDs") { val p=RgbOnlyPreview.profiles(); check(p.size==49 && p.map{it.id}.distinct().size==49) }
+    test("RGB-only documented and wait counts") { val p=RgbOnlyPreview.profiles(); check(p.count{it.evidence==RgbEvidence.RGB_DOCUMENTED}==48 && p.count{it.evidence==RgbEvidence.WAIT_RGB}==1) }
     test("RGB-only all profiles remain locked") { RgbOnlyPreview.profiles().forEach { p-> val s=RgbOnlyPreview.sample(p.id,a,20); check(s.physicalLocked && !s.runtimeVerified && !s.authorizedApiVerified) } }
     test("RGB-only explicit selection") { check(RgbOnlyPreview.sample("poco-x8-pro-max",a,20).profile?.productCode=="2602BPC18G") }
     test("RGB-only unknown and marketing name fallback") { listOf(null,"unknown","POCO X8 Pro Max","2602BPC18G").forEach { check(RgbOnlyPreview.sample(it,a,20).profile==null) } }
@@ -61,7 +61,7 @@ fun main() {
     test("RGB-only zero is screen black") { check(RgbOnlyPreview.sample(null,a,0).displayColor==Rgb.OFF) }
     test("RGB-only bounded screen scaling") { check(RgbOnlyPreview.sample(null,Rgb(255,128,0),20).displayColor==Rgb(51,25,0)) }
     test("RGB-only no change to physical gate") { check(ReadOnlyHardwareBackend().apply(valid)==Outcome.REJECTED && ProbeBlock.TRANSPORT_DISABLED in StaticProbeGate.blockers(snapshot,valid,true,true,ProbeEvidence(true,true,true,true,true))) }
-    test("RGB projection fourteen codes") { check(RgbOnlyPreview.profiles().count{it.productCode!=null}==14) }
+    test("RGB projection sixteen codes") { check(RgbOnlyPreview.profiles().count{it.productCode!=null}==16) }
     test("RGB projection ASUS codes") { val p=RgbOnlyPreview.profiles().associateBy{it.id}; check(p["asus-rog-phone-6"]?.productCode=="AI2201" && p["asus-rog-phone-7"]?.productCode=="AI2205" && p["asus-rog-phone-8"]?.productCode=="AI2401") }
     test("RGB geometry types") { check(RgbOnlyPreview.profiles().map{it.geometry}.toSet()==RgbGeometry.values().toSet()) }
     test("RGB geometry fallback") { listOf(null,"unknown","infinix-note-40-pro-5g","AI2201").forEach{check(RgbOnlyPreview.sample(it,a,20).geometry==RgbGeometry.GENERIC)} }
@@ -71,5 +71,9 @@ fun main() {
     test("RGB newly documented schematic assignments") { val p=RgbOnlyPreview.profiles().associateBy{it.id}; check(p["poco-x8-pro"]?.geometry==RgbGeometry.DUAL_RING && listOf("asus-rog-phone-7","asus-rog-phone-8","lenovo-legion-y90").all{p[it]?.geometry==RgbGeometry.LOGO}) }
     test("RGB new profiles do not identify devices") { listOf("L71061","SHARK PAR-H0","Lenovo Legion Y90 (China)","Black Shark 5 (standard)").forEach{check(RgbOnlyPreview.sample(it,a,20).profile==null)} }
     test("RGB new profiles physical lock") { listOf("lenovo-legion-y90","black-shark-5").forEach{val s=RgbOnlyPreview.sample(it,a,20);check(s.profile!=null && s.physicalLocked && !s.runtimeVerified && !s.authorizedApiVerified)} }
+    test("RGB nubia model codes and generic geometry") { val p=RgbOnlyPreview.profiles().associateBy{it.id}; check(p["nubia-neo-3-5g"]?.productCode=="Z2464N" && p["nubia-neo-3-gt-5g"]?.productCode=="Z2465N" && listOf("nubia-neo-3-5g","nubia-neo-3-gt-5g").all{p[it]?.geometry==RgbGeometry.GENERIC}) }
+    test("RGB nubia product codes do not identify hardware") { listOf("Z2464N","Z2465N","nubia Neo 3 5G (Z2464N)","nubia Neo 3 GT 5G (Z2465N)").forEach{check(RgbOnlyPreview.sample(it,a,20).profile==null)} }
+    test("RGB nubia preview remains locked") { listOf("nubia-neo-3-5g","nubia-neo-3-gt-5g").forEach{val s=RgbOnlyPreview.sample(it,a,20); check(s.profile!=null && s.physicalLocked && !s.runtimeVerified && !s.authorizedApiVerified)} }
+    test("RGB additional ASUS logo schematics") { val p=RgbOnlyPreview.profiles().associateBy{it.id}; check(listOf("asus-rog-phone","asus-rog-phone-ii","asus-rog-phone-5","asus-rog-phone-5s","asus-rog-phone-6d").all{p[it]?.geometry==RgbGeometry.LOGO}) }
     println("TOTAL $count PASS; JVM ONLY")
 }
