@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "catalog/rgb-preview.json"
 TARGET = ROOT / "core/hardware/src/main/kotlin/com/embasic/rgbstudio/hardware/GeneratedRgbPreview.kt"
 GEOMETRIES = {"GENERIC", "DUAL_RING", "LOGO", "TRIANGLE", "WINDOW", "GAMING"}
-EXPECTED_COUNT = 47
+EXPECTED_COUNT = 49
 RESEARCH_SHA256 = "c224b010d60457837a26fdd5407de5ec5ef7ba096041d04724abe7b40270a0a7"
 
 def unique_object(pairs):
@@ -20,8 +20,11 @@ def unique_object(pairs):
         result[key] = value
     return result
 
+def reject_constant(value):
+    raise ValueError('non-standard JSON constant: ' + value)
+
 def load(raw):
-    return json.loads(raw, object_pairs_hook=unique_object)
+    return json.loads(raw, object_pairs_hook=unique_object, parse_constant=reject_constant)
 
 def quote(s):
     if not isinstance(s, str) or not re.fullmatch(r"[A-Za-z0-9 ()+.-]{1,120}", s) or not s.strip() or s != s.strip():

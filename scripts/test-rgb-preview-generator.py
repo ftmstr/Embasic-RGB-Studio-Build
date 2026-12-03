@@ -23,7 +23,7 @@ class GeneratorTests(unittest.TestCase):
 
     def test_exact_deterministic(self):
         self.assertEqual(g.render(self.data), g.render(copy.deepcopy(self.data)))
-        self.assertEqual(g.check_projection(g.SOURCE, g.TARGET), 47)
+        self.assertEqual(g.check_projection(g.SOURCE, g.TARGET), 49)
 
     def test_invalid_json(self):
         with self.assertRaises(ValueError):
@@ -77,10 +77,22 @@ class GeneratorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "Generated.kt"
             target.write_bytes(g.render(self.data).encode("utf-8"))
-            self.assertEqual(g.check_projection(g.SOURCE, target), 47)
+            self.assertEqual(g.check_projection(g.SOURCE, target), 49)
             target.write_bytes(target.read_bytes()+b" ")
             with self.assertRaisesRegex(ValueError, "drift"):
                 g.check_projection(g.SOURCE, target)
+
+    def test_nonstandard_json_constants(self):
+        for literal in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(literal=literal), self.assertRaises(ValueError):
+                g.load('{"scope":' + literal + '}')
+
+    def test_nubia_research_only(self):
+        rows = {r["id"]:r for r in self.data["profiles"]}
+        for key, code in (("nubia-neo-3-5g","Z2464N"),("nubia-neo-3-gt-5g","Z2465N")):
+            self.assertEqual(rows[key]["productCode"], code)
+            self.assertEqual(rows[key]["geometry"], "GENERIC")
+            self.assertEqual(rows[key]["evidence"], "RGB_DOCUMENTED")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

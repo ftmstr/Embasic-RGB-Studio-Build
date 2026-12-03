@@ -99,7 +99,7 @@
       "label": "ASUS ROG Phone II",
       "productCode": null,
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "LOGO"
     },
     {
       "id": "asus-rog-phone-3",
@@ -127,7 +127,7 @@
       "label": "ASUS ROG Phone 6D",
       "productCode": null,
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "LOGO"
     },
     {
       "id": "asus-rog-phone-7",
@@ -260,7 +260,7 @@
       "label": "ASUS ROG Phone",
       "productCode": null,
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "LOGO"
     },
     {
       "id": "razer-phone-2",
@@ -295,14 +295,14 @@
       "label": "ASUS ROG Phone 5",
       "productCode": "ZS673KS",
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "LOGO"
     },
     {
       "id": "asus-rog-phone-5s",
       "label": "ASUS ROG Phone 5s",
       "productCode": "ZS676KS",
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "LOGO"
     },
     {
       "id": "black-shark-4-pro",
@@ -329,6 +329,20 @@
       "id": "black-shark-5",
       "label": "Black Shark 5 (standard)",
       "productCode": "SHARK PAR-H0",
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "nubia-neo-3-5g",
+      "label": "nubia Neo 3 5G (Z2464N)",
+      "productCode": "Z2464N",
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "nubia-neo-3-gt-5g",
+      "label": "nubia Neo 3 GT 5G (Z2465N)",
+      "productCode": "Z2465N",
       "evidence": "RGB_DOCUMENTED",
       "geometry": "GENERIC"
     }
