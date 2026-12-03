@@ -15,7 +15,7 @@
       "label": "POCO X8 Pro",
       "productCode": "2511FPC34G",
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "DUAL_RING"
     },
     {
       "id": "poco-f4-gt",
@@ -134,14 +134,14 @@
       "label": "ASUS ROG Phone 7",
       "productCode": "AI2205",
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "LOGO"
     },
     {
       "id": "asus-rog-phone-8",
       "label": "ASUS ROG Phone 8",
       "productCode": "AI2401",
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "LOGO"
     },
     {
       "id": "redmagic-7s-pro",
@@ -315,6 +315,20 @@
       "id": "redmagic-7-pro",
       "label": "REDMAGIC 7 Pro",
       "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "lenovo-legion-y90",
+      "label": "Lenovo Legion Y90 (China)",
+      "productCode": "L71061",
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "LOGO"
+    },
+    {
+      "id": "black-shark-5",
+      "label": "Black Shark 5 (standard)",
+      "productCode": "SHARK PAR-H0",
       "evidence": "RGB_DOCUMENTED",
       "geometry": "GENERIC"
     }

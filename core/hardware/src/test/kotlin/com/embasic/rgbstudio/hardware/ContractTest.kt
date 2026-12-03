@@ -51,8 +51,8 @@ fun main() {
     test("split probe rejected") { check(ProbeBlock.FRAME in StaticProbeGate.blockers(snapshot,valid.copy(second=b),true,true)) }
     test("read only backend cannot write") { check(ReadOnlyHardwareBackend().apply(valid)==Outcome.REJECTED) }
     test("read only backend cannot assert off") { check(ReadOnlyHardwareBackend().stop()==Outcome.UNAVAILABLE && !ReadOnlyHardwareBackend().capabilities.physicalVerified) }
-    test("RGB-only catalog exact count and unique IDs") { val p=RgbOnlyPreview.profiles(); check(p.size==45 && p.map{it.id}.distinct().size==45) }
-    test("RGB-only documented and wait counts") { val p=RgbOnlyPreview.profiles(); check(p.count{it.evidence==RgbEvidence.RGB_DOCUMENTED}==44 && p.count{it.evidence==RgbEvidence.WAIT_RGB}==1) }
+    test("RGB-only catalog exact count and unique IDs") { val p=RgbOnlyPreview.profiles(); check(p.size==47 && p.map{it.id}.distinct().size==47) }
+    test("RGB-only documented and wait counts") { val p=RgbOnlyPreview.profiles(); check(p.count{it.evidence==RgbEvidence.RGB_DOCUMENTED}==46 && p.count{it.evidence==RgbEvidence.WAIT_RGB}==1) }
     test("RGB-only all profiles remain locked") { RgbOnlyPreview.profiles().forEach { p-> val s=RgbOnlyPreview.sample(p.id,a,20); check(s.physicalLocked && !s.runtimeVerified && !s.authorizedApiVerified) } }
     test("RGB-only explicit selection") { check(RgbOnlyPreview.sample("poco-x8-pro-max",a,20).profile?.productCode=="2602BPC18G") }
     test("RGB-only unknown and marketing name fallback") { listOf(null,"unknown","POCO X8 Pro Max","2602BPC18G").forEach { check(RgbOnlyPreview.sample(it,a,20).profile==null) } }
@@ -61,11 +61,15 @@ fun main() {
     test("RGB-only zero is screen black") { check(RgbOnlyPreview.sample(null,a,0).displayColor==Rgb.OFF) }
     test("RGB-only bounded screen scaling") { check(RgbOnlyPreview.sample(null,Rgb(255,128,0),20).displayColor==Rgb(51,25,0)) }
     test("RGB-only no change to physical gate") { check(ReadOnlyHardwareBackend().apply(valid)==Outcome.REJECTED && ProbeBlock.TRANSPORT_DISABLED in StaticProbeGate.blockers(snapshot,valid,true,true,ProbeEvidence(true,true,true,true,true))) }
-    test("RGB projection twelve codes") { check(RgbOnlyPreview.profiles().count{it.productCode!=null}==12) }
+    test("RGB projection fourteen codes") { check(RgbOnlyPreview.profiles().count{it.productCode!=null}==14) }
     test("RGB projection ASUS codes") { val p=RgbOnlyPreview.profiles().associateBy{it.id}; check(p["asus-rog-phone-6"]?.productCode=="AI2201" && p["asus-rog-phone-7"]?.productCode=="AI2205" && p["asus-rog-phone-8"]?.productCode=="AI2401") }
     test("RGB geometry types") { check(RgbOnlyPreview.profiles().map{it.geometry}.toSet()==RgbGeometry.values().toSet()) }
     test("RGB geometry fallback") { listOf(null,"unknown","infinix-note-40-pro-5g","AI2201").forEach{check(RgbOnlyPreview.sample(it,a,20).geometry==RgbGeometry.GENERIC)} }
     test("RGB geometry known triangle") { check(RgbOnlyPreview.sample("black-shark-4-pro",a,20).geometry==RgbGeometry.TRIANGLE) }
     test("RGB all geometry remains locked and static") { RgbOnlyPreview.profiles().forEach{val s=RgbOnlyPreview.sample(it.id,a,0);check(s.physicalLocked && !s.runtimeVerified && !s.authorizedApiVerified && s.displayColor==Rgb.OFF)} }
+    test("RGB new model research codes") { val p=RgbOnlyPreview.profiles().associateBy{it.id}; check(p["lenovo-legion-y90"]?.productCode=="L71061" && p["black-shark-5"]?.productCode=="SHARK PAR-H0") }
+    test("RGB newly documented schematic assignments") { val p=RgbOnlyPreview.profiles().associateBy{it.id}; check(p["poco-x8-pro"]?.geometry==RgbGeometry.DUAL_RING && listOf("asus-rog-phone-7","asus-rog-phone-8","lenovo-legion-y90").all{p[it]?.geometry==RgbGeometry.LOGO}) }
+    test("RGB new profiles do not identify devices") { listOf("L71061","SHARK PAR-H0","Lenovo Legion Y90 (China)","Black Shark 5 (standard)").forEach{check(RgbOnlyPreview.sample(it,a,20).profile==null)} }
+    test("RGB new profiles physical lock") { listOf("lenovo-legion-y90","black-shark-5").forEach{val s=RgbOnlyPreview.sample(it,a,20);check(s.profile!=null && s.physicalLocked && !s.runtimeVerified && !s.authorizedApiVerified)} }
     println("TOTAL $count PASS; JVM ONLY")
 }

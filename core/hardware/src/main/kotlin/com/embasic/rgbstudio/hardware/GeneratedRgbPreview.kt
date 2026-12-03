@@ -5,7 +5,7 @@ package com.embasic.rgbstudio.hardware
 internal object GeneratedRgbPreview {
     val rows = listOf(
         RgbPreviewProfile("poco-x8-pro-max", "POCO X8 Pro Max", "2602BPC18G", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.DUAL_RING),
-        RgbPreviewProfile("poco-x8-pro", "POCO X8 Pro", "2511FPC34G", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
+        RgbPreviewProfile("poco-x8-pro", "POCO X8 Pro", "2511FPC34G", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.DUAL_RING),
         RgbPreviewProfile("poco-f4-gt", "POCO F4 GT", "21121210G", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("redmi-turbo-5", "Redmi Turbo 5 (Turbo White)", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.DUAL_RING),
         RgbPreviewProfile("redmi-turbo-5-max", "Redmi Turbo 5 Max", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.DUAL_RING),
@@ -22,8 +22,8 @@ internal object GeneratedRgbPreview {
         RgbPreviewProfile("asus-rog-phone-3-strix-edition", "ASUS ROG Phone 3 Strix Edition", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("asus-rog-phone-6", "ASUS ROG Phone 6", "AI2201", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.LOGO),
         RgbPreviewProfile("asus-rog-phone-6d", "ASUS ROG Phone 6D", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
-        RgbPreviewProfile("asus-rog-phone-7", "ASUS ROG Phone 7", "AI2205", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
-        RgbPreviewProfile("asus-rog-phone-8", "ASUS ROG Phone 8", "AI2401", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
+        RgbPreviewProfile("asus-rog-phone-7", "ASUS ROG Phone 7", "AI2205", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.LOGO),
+        RgbPreviewProfile("asus-rog-phone-8", "ASUS ROG Phone 8", "AI2401", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.LOGO),
         RgbPreviewProfile("redmagic-7s-pro", "REDMAGIC 7S Pro", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("redmagic-8-pro", "REDMAGIC 8 Pro", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("redmagic-8s-pro", "REDMAGIC 8S Pro", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
@@ -49,5 +49,7 @@ internal object GeneratedRgbPreview {
         RgbPreviewProfile("asus-rog-phone-5s", "ASUS ROG Phone 5s", "ZS676KS", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("black-shark-4-pro", "Black Shark 4 Pro (Cosmos Black)", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.TRIANGLE),
         RgbPreviewProfile("redmagic-7-pro", "REDMAGIC 7 Pro", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
+        RgbPreviewProfile("lenovo-legion-y90", "Lenovo Legion Y90 (China)", "L71061", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.LOGO),
+        RgbPreviewProfile("black-shark-5", "Black Shark 5 (standard)", "SHARK PAR-H0", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
     )
 }

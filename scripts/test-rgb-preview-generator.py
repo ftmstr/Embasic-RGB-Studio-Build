@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Negative and positive tests; all mutations confined to copies and temporary files."""
+import copy
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+spec = importlib.util.spec_from_file_location("generator", Path(__file__).with_name("generate-rgb-preview.py"))
+g = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(g)
+
+class GeneratorTests(unittest.TestCase):
+    def setUp(self):
+        self.data = g.load(g.SOURCE.read_text(encoding="utf-8"))
+
+    def reject(self, mutate):
+        d = copy.deepcopy(self.data)
+        mutate(d)
+        with self.assertRaises(ValueError):
+            g.render(d)
+
+    def test_exact_deterministic(self):
+        self.assertEqual(g.render(self.data), g.render(copy.deepcopy(self.data)))
+        self.assertEqual(g.check_projection(g.SOURCE, g.TARGET), 47)
+
+    def test_invalid_json(self):
+        with self.assertRaises(ValueError):
+            g.load('{"profiles":')
+
+    def test_duplicate_json_key(self):
+        with self.assertRaises(ValueError):
+            g.load('{"schema":1,"schema":1}')
+
+    def test_duplicate_id(self):
+        self.reject(lambda d: d["profiles"][1].update(id=d["profiles"][0]["id"]))
+
+    def test_invalid_enum(self):
+        for k in ("geometry", "evidence"):
+            with self.subTest(k=k):
+                self.reject(lambda d: d["profiles"][0].update({k:"UNKNOWN"}))
+
+    def test_wait_geometry(self):
+        self.reject(lambda d: next(r for r in d["profiles"] if r["evidence"] == "WAIT_RGB").update(geometry="LOGO"))
+
+    def test_wait_identity(self):
+        def mutate(d):
+            w = next(r for r in d["profiles"] if r["evidence"] == "WAIT_RGB")
+            w["evidence"] = "RGB_DOCUMENTED"
+            d["profiles"][0].update(evidence="WAIT_RGB", geometry="GENERIC")
+        self.reject(mutate)
+
+    def test_invalid_count(self):
+        self.reject(lambda d: d["profiles"].pop())
+
+    def test_bad_schema(self):
+        self.reject(lambda d: d.update(schema=True))
+
+    def test_bad_source_hash(self):
+        self.reject(lambda d: d.update(sourceResearchSha256="0"*64))
+
+    def test_extra_fields(self):
+        self.reject(lambda d: d["profiles"][0].update(physicalLocked=False))
+
+    def test_malformed_id(self):
+        self.reject(lambda d: d["profiles"][0].update(id="not an id"))
+
+    def test_bad_string(self):
+        self.reject(lambda d: d["profiles"][0].update(label=" "))
+        self.reject(lambda d: d["profiles"][0].update(productCode=123))
+
+    def test_wrong_container(self):
+        self.reject(lambda d: d.update(profiles="wrong"))
+
+    def test_generated_drift(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "Generated.kt"
+            target.write_bytes(g.render(self.data).encode("utf-8"))
+            self.assertEqual(g.check_projection(g.SOURCE, target), 47)
+            target.write_bytes(target.read_bytes()+b" ")
+            with self.assertRaisesRegex(ValueError, "drift"):
+                g.check_projection(g.SOURCE, target)
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

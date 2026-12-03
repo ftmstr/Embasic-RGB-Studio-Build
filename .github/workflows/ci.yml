@@ -66,13 +66,17 @@ jobs:
           test -f "$ANDROID_HOME/platforms/android-36/android.jar"
           test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
       - name: Check generated RGB catalog
-        run: python3 scripts/generate-rgb-preview.py --check
+        run: |
+          python3 scripts/generate-rgb-preview.py --check
+          python3 scripts/test-rgb-preview-generator.py
       - name: JVM regression suite
         run: gradle --no-daemon --console=plain :core:hardware:contractTest :core:animation:engineTest :core:animation:signalTest :core:animation:catalogTest :core:animation:studioUiTest :core:animation:timelineTest :core:animation:automationTest :core:animation:auditTest
       - name: Android lint
         run: gradle --no-daemon --console=plain :app:lintDebug
       - name: Assemble diagnostic APK
         run: gradle --no-daemon --console=plain :app:assembleDebug
+      - name: Audit resolved AAR minimum SDK declarations
+        run: gradle --no-daemon --console=plain -I scripts/audit-aar-min-sdk.gradle :app:auditResolvedAarMinSdk
       - name: Record diagnostic APK hashes and signature
         run: |
           mkdir -p diagnostic-evidence
