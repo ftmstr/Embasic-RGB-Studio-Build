@@ -23,7 +23,7 @@ class GeneratorTests(unittest.TestCase):
 
     def test_exact_deterministic(self):
         self.assertEqual(g.render(self.data), g.render(copy.deepcopy(self.data)))
-        self.assertEqual(g.check_projection(g.SOURCE, g.TARGET), 49)
+        self.assertEqual(g.check_projection(g.SOURCE, g.TARGET), 51)
 
     def test_invalid_json(self):
         with self.assertRaises(ValueError):
@@ -77,7 +77,7 @@ class GeneratorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "Generated.kt"
             target.write_bytes(g.render(self.data).encode("utf-8"))
-            self.assertEqual(g.check_projection(g.SOURCE, target), 49)
+            self.assertEqual(g.check_projection(g.SOURCE, target), 51)
             target.write_bytes(target.read_bytes()+b" ")
             with self.assertRaisesRegex(ValueError, "drift"):
                 g.check_projection(g.SOURCE, target)
@@ -102,9 +102,19 @@ class GeneratorTests(unittest.TestCase):
         self.assertNotIn("nubia-neo-3-gt-5g-free-fire", rows)
 
     def test_wait_cannot_use_new_geometry(self):
-        for shape in ("X_RGB", "STRIP_RGB", "DIGITS_03"):
+        for shape in ("X_RGB", "STRIP_RGB", "DIGITS_03", "MECHA_LOOP", "FOUR_STRIPS"):
             with self.subTest(shape=shape):
                 self.reject(lambda d: next(r for r in d["profiles"] if r["evidence"] == "WAIT_RGB").update(geometry=shape))
+
+    def test_mecha_and_neo5_profiles(self):
+        rows = {r["id"]:r for r in self.data["profiles"]}
+        self.assertEqual(rows["infinix-gt-20-pro"]["geometry"], "MECHA_LOOP")
+        self.assertEqual(rows["infinix-gt-30-pro"]["geometry"], "FOUR_STRIPS")
+        self.assertEqual(rows["infinix-gt-30-pro"]["productCode"], "X6873")
+        self.assertEqual(rows["redmagic-9-pro"]["geometry"], "GAMING")
+        for key, code in (("nubia-neo-5-5g","Z2571N"),("nubia-neo-5-gt","Z2570N")):
+            self.assertEqual(rows[key]["productCode"], code)
+            self.assertEqual(rows[key]["geometry"], "GENERIC")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
