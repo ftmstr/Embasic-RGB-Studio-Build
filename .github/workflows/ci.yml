@@ -75,6 +75,8 @@ jobs:
         run: gradle --no-daemon --console=plain :app:lintDebug
       - name: Assemble diagnostic APK
         run: gradle --no-daemon --console=plain :app:assembleDebug
+      - name: Audit resolved AAR minimum SDK declarations
+        run: gradle --no-daemon --console=plain -I scripts/audit-aar-min-sdk.gradle :app:auditResolvedAarMinSdk
       - name: Record diagnostic APK hashes and signature
         run: |
           mkdir -p diagnostic-evidence
