@@ -6,7 +6,7 @@ internal object GeneratedRgbPreview {
     val rows = listOf(
         RgbPreviewProfile("poco-x8-pro-max", "POCO X8 Pro Max", "2602BPC18G", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.DUAL_RING),
         RgbPreviewProfile("poco-x8-pro", "POCO X8 Pro", "2511FPC34G", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.DUAL_RING),
-        RgbPreviewProfile("poco-f4-gt", "POCO F4 GT", "21121210G", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
+        RgbPreviewProfile("poco-f4-gt", "POCO F4 GT", "21121210G", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.X_RGB),
         RgbPreviewProfile("redmi-turbo-5", "Redmi Turbo 5 (Turbo White)", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.DUAL_RING),
         RgbPreviewProfile("redmi-turbo-5-max", "Redmi Turbo 5 Max", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.DUAL_RING),
         RgbPreviewProfile("redmi-17", "Redmi 17", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
@@ -18,8 +18,8 @@ internal object GeneratedRgbPreview {
         RgbPreviewProfile("infinix-note-40-5g", "Infinix Note 40 5G", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("infinix-note-40-pro-5g", "Infinix Note 40 Pro+ 5G", null, RgbEvidence.WAIT_RGB, RgbGeometry.GENERIC),
         RgbPreviewProfile("asus-rog-phone-ii", "ASUS ROG Phone II", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.LOGO),
-        RgbPreviewProfile("asus-rog-phone-3", "ASUS ROG Phone 3", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
-        RgbPreviewProfile("asus-rog-phone-3-strix-edition", "ASUS ROG Phone 3 Strix Edition", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
+        RgbPreviewProfile("asus-rog-phone-3", "ASUS ROG Phone 3", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.LOGO),
+        RgbPreviewProfile("asus-rog-phone-3-strix-edition", "ASUS ROG Phone 3 Strix Edition", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.LOGO),
         RgbPreviewProfile("asus-rog-phone-6", "ASUS ROG Phone 6", "AI2201", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.LOGO),
         RgbPreviewProfile("asus-rog-phone-6d", "ASUS ROG Phone 6D", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.LOGO),
         RgbPreviewProfile("asus-rog-phone-7", "ASUS ROG Phone 7", "AI2205", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.LOGO),
@@ -51,7 +51,7 @@ internal object GeneratedRgbPreview {
         RgbPreviewProfile("redmagic-7-pro", "REDMAGIC 7 Pro", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("lenovo-legion-y90", "Lenovo Legion Y90 (China)", "L71061", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.LOGO),
         RgbPreviewProfile("black-shark-5", "Black Shark 5 (standard)", "SHARK PAR-H0", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
-        RgbPreviewProfile("nubia-neo-3-5g", "nubia Neo 3 5G (Z2464N)", "Z2464N", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
-        RgbPreviewProfile("nubia-neo-3-gt-5g", "nubia Neo 3 GT 5G (Z2465N)", "Z2465N", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
+        RgbPreviewProfile("nubia-neo-3-5g", "nubia Neo 3 5G (Z2464N)", "Z2464N", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.STRIP_RGB),
+        RgbPreviewProfile("nubia-neo-3-gt-5g", "nubia Neo 3 GT 5G (standard Z2465N)", "Z2465N", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.DIGITS_03),
     )
 }
