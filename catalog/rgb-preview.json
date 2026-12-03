@@ -22,7 +22,7 @@
       "label": "POCO F4 GT",
       "productCode": "21121210G",
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "X_RGB"
     },
     {
       "id": "redmi-turbo-5",
@@ -106,14 +106,14 @@
       "label": "ASUS ROG Phone 3",
       "productCode": null,
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "LOGO"
     },
     {
       "id": "asus-rog-phone-3-strix-edition",
       "label": "ASUS ROG Phone 3 Strix Edition",
       "productCode": null,
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "LOGO"
     },
     {
       "id": "asus-rog-phone-6",
@@ -337,14 +337,14 @@
       "label": "nubia Neo 3 5G (Z2464N)",
       "productCode": "Z2464N",
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "STRIP_RGB"
     },
     {
       "id": "nubia-neo-3-gt-5g",
-      "label": "nubia Neo 3 GT 5G (Z2465N)",
+      "label": "nubia Neo 3 GT 5G (standard Z2465N)",
       "productCode": "Z2465N",
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "DIGITS_03"
     }
   ]
 }
