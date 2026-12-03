@@ -1,0 +1,322 @@
+{
+  "schema": 1,
+  "sourceResearchSha256": "c224b010d60457837a26fdd5407de5ec5ef7ba096041d04724abe7b40270a0a7",
+  "scope": "Public screen-preview projection only; historical research catalog separate; geometry schematic, not measured layout or independent zones.",
+  "profiles": [
+    {
+      "id": "poco-x8-pro-max",
+      "label": "POCO X8 Pro Max",
+      "productCode": "2602BPC18G",
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "DUAL_RING"
+    },
+    {
+      "id": "poco-x8-pro",
+      "label": "POCO X8 Pro",
+      "productCode": "2511FPC34G",
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "poco-f4-gt",
+      "label": "POCO F4 GT",
+      "productCode": "21121210G",
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "redmi-turbo-5",
+      "label": "Redmi Turbo 5 (Turbo White)",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "DUAL_RING"
+    },
+    {
+      "id": "redmi-turbo-5-max",
+      "label": "Redmi Turbo 5 Max",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "DUAL_RING"
+    },
+    {
+      "id": "redmi-17",
+      "label": "Redmi 17",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "redmi-17-5g",
+      "label": "Redmi 17 5G",
+      "productCode": "26062RN92G",
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "infinix-gt-20-pro",
+      "label": "Infinix GT 20 Pro",
+      "productCode": "X6871",
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "infinix-gt-30-pro",
+      "label": "Infinix GT 30 Pro (Dark Flare)",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "infinix-gt-50-pro",
+      "label": "Infinix GT 50 Pro",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "infinix-note-40",
+      "label": "Infinix Note 40 (not Obsidian Black)",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "infinix-note-40-5g",
+      "label": "Infinix Note 40 5G",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "infinix-note-40-pro-5g",
+      "label": "Infinix Note 40 Pro+ 5G",
+      "productCode": null,
+      "evidence": "WAIT_RGB",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "asus-rog-phone-ii",
+      "label": "ASUS ROG Phone II",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "asus-rog-phone-3",
+      "label": "ASUS ROG Phone 3",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "asus-rog-phone-3-strix-edition",
+      "label": "ASUS ROG Phone 3 Strix Edition",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "asus-rog-phone-6",
+      "label": "ASUS ROG Phone 6",
+      "productCode": "AI2201",
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "LOGO"
+    },
+    {
+      "id": "asus-rog-phone-6d",
+      "label": "ASUS ROG Phone 6D",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "asus-rog-phone-7",
+      "label": "ASUS ROG Phone 7",
+      "productCode": "AI2205",
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "asus-rog-phone-8",
+      "label": "ASUS ROG Phone 8",
+      "productCode": "AI2401",
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "redmagic-7s-pro",
+      "label": "REDMAGIC 7S Pro",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "redmagic-8-pro",
+      "label": "REDMAGIC 8 Pro",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "redmagic-8s-pro",
+      "label": "REDMAGIC 8S Pro",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "redmagic-9-pro",
+      "label": "REDMAGIC 9 Pro",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "redmagic-9s-pro",
+      "label": "REDMAGIC 9S Pro",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "redmagic-10-pro",
+      "label": "REDMAGIC 10 Pro (not Japan)",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "redmagic-10-air",
+      "label": "REDMAGIC 10 Air",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "redmagic-10s-pro",
+      "label": "REDMAGIC 10S Pro",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "redmagic-11-pro",
+      "label": "REDMAGIC 11 Pro",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "redmagic-11-air",
+      "label": "REDMAGIC 11 Air",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "redmagic-11s-pro",
+      "label": "REDMAGIC 11S Pro",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GAMING"
+    },
+    {
+      "id": "redmagic-12-pro",
+      "label": "REDMAGIC 12 Pro",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "realme-gt-neo5",
+      "label": "realme GT Neo5",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "WINDOW"
+    },
+    {
+      "id": "realme-gt3",
+      "label": "realme GT3",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "WINDOW"
+    },
+    {
+      "id": "realme-gt5",
+      "label": "realme GT5",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "WINDOW"
+    },
+    {
+      "id": "tecno-pova-5-pro-5g",
+      "label": "TECNO POVA 5 Pro 5G (Dark Illusion)",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "asus-rog-phone",
+      "label": "ASUS ROG Phone",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "razer-phone-2",
+      "label": "Razer Phone 2",
+      "productCode": "RZ35-0259",
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "LOGO"
+    },
+    {
+      "id": "lenovo-legion-phone-duel",
+      "label": "Lenovo Legion Phone Duel",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "LOGO"
+    },
+    {
+      "id": "lenovo-legion-phone-duel-2",
+      "label": "Lenovo Legion Phone Duel 2",
+      "productCode": "L70081",
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "black-shark-5-pro",
+      "label": "Black Shark 5 Pro",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "asus-rog-phone-5",
+      "label": "ASUS ROG Phone 5",
+      "productCode": "ZS673KS",
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "asus-rog-phone-5s",
+      "label": "ASUS ROG Phone 5s",
+      "productCode": "ZS676KS",
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    },
+    {
+      "id": "black-shark-4-pro",
+      "label": "Black Shark 4 Pro (Cosmos Black)",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "TRIANGLE"
+    },
+    {
+      "id": "redmagic-7-pro",
+      "label": "REDMAGIC 7 Pro",
+      "productCode": null,
+      "evidence": "RGB_DOCUMENTED",
+      "geometry": "GENERIC"
+    }
+  ]
+}
