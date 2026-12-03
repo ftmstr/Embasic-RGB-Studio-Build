@@ -11,8 +11,8 @@ internal object GeneratedRgbPreview {
         RgbPreviewProfile("redmi-turbo-5-max", "Redmi Turbo 5 Max", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.DUAL_RING),
         RgbPreviewProfile("redmi-17", "Redmi 17", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("redmi-17-5g", "Redmi 17 5G", "26062RN92G", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
-        RgbPreviewProfile("infinix-gt-20-pro", "Infinix GT 20 Pro", "X6871", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
-        RgbPreviewProfile("infinix-gt-30-pro", "Infinix GT 30 Pro (Dark Flare)", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
+        RgbPreviewProfile("infinix-gt-20-pro", "Infinix GT 20 Pro", "X6871", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.MECHA_LOOP),
+        RgbPreviewProfile("infinix-gt-30-pro", "Infinix GT 30 Pro (Dark Flare)", "X6873", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.FOUR_STRIPS),
         RgbPreviewProfile("infinix-gt-50-pro", "Infinix GT 50 Pro", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("infinix-note-40", "Infinix Note 40 (not Obsidian Black)", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("infinix-note-40-5g", "Infinix Note 40 5G", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
@@ -27,7 +27,7 @@ internal object GeneratedRgbPreview {
         RgbPreviewProfile("redmagic-7s-pro", "REDMAGIC 7S Pro", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("redmagic-8-pro", "REDMAGIC 8 Pro", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("redmagic-8s-pro", "REDMAGIC 8S Pro", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
-        RgbPreviewProfile("redmagic-9-pro", "REDMAGIC 9 Pro", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
+        RgbPreviewProfile("redmagic-9-pro", "REDMAGIC 9 Pro", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GAMING),
         RgbPreviewProfile("redmagic-9s-pro", "REDMAGIC 9S Pro", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("redmagic-10-pro", "REDMAGIC 10 Pro (not Japan)", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("redmagic-10-air", "REDMAGIC 10 Air", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
@@ -53,5 +53,7 @@ internal object GeneratedRgbPreview {
         RgbPreviewProfile("black-shark-5", "Black Shark 5 (standard)", "SHARK PAR-H0", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("nubia-neo-3-5g", "nubia Neo 3 5G (Z2464N)", "Z2464N", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.STRIP_RGB),
         RgbPreviewProfile("nubia-neo-3-gt-5g", "nubia Neo 3 GT 5G (standard Z2465N)", "Z2465N", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.DIGITS_03),
+        RgbPreviewProfile("nubia-neo-5-5g", "nubia Neo 5 5G (Z2571N reported)", "Z2571N", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
+        RgbPreviewProfile("nubia-neo-5-gt", "nubia Neo 5 GT 5G (Z2570N)", "Z2570N", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
     )
 }

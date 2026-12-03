@@ -51,8 +51,8 @@ fun main() {
     test("split probe rejected") { check(ProbeBlock.FRAME in StaticProbeGate.blockers(snapshot,valid.copy(second=b),true,true)) }
     test("read only backend cannot write") { check(ReadOnlyHardwareBackend().apply(valid)==Outcome.REJECTED) }
     test("read only backend cannot assert off") { check(ReadOnlyHardwareBackend().stop()==Outcome.UNAVAILABLE && !ReadOnlyHardwareBackend().capabilities.physicalVerified) }
-    test("RGB-only catalog exact count and unique IDs") { val p=RgbOnlyPreview.profiles(); check(p.size==49 && p.map{it.id}.distinct().size==49) }
-    test("RGB-only documented and wait counts") { val p=RgbOnlyPreview.profiles(); check(p.count{it.evidence==RgbEvidence.RGB_DOCUMENTED}==48 && p.count{it.evidence==RgbEvidence.WAIT_RGB}==1) }
+    test("RGB-only catalog exact count and unique IDs") { val p=RgbOnlyPreview.profiles(); check(p.size==51 && p.map{it.id}.distinct().size==51) }
+    test("RGB-only documented and wait counts") { val p=RgbOnlyPreview.profiles(); check(p.count{it.evidence==RgbEvidence.RGB_DOCUMENTED}==50 && p.count{it.evidence==RgbEvidence.WAIT_RGB}==1) }
     test("RGB-only all profiles remain locked") { RgbOnlyPreview.profiles().forEach { p-> val s=RgbOnlyPreview.sample(p.id,a,20); check(s.physicalLocked && !s.runtimeVerified && !s.authorizedApiVerified) } }
     test("RGB-only explicit selection") { check(RgbOnlyPreview.sample("poco-x8-pro-max",a,20).profile?.productCode=="2602BPC18G") }
     test("RGB-only unknown and marketing name fallback") { listOf(null,"unknown","POCO X8 Pro Max","2602BPC18G").forEach { check(RgbOnlyPreview.sample(it,a,20).profile==null) } }
@@ -61,7 +61,7 @@ fun main() {
     test("RGB-only zero is screen black") { check(RgbOnlyPreview.sample(null,a,0).displayColor==Rgb.OFF) }
     test("RGB-only bounded screen scaling") { check(RgbOnlyPreview.sample(null,Rgb(255,128,0),20).displayColor==Rgb(51,25,0)) }
     test("RGB-only no change to physical gate") { check(ReadOnlyHardwareBackend().apply(valid)==Outcome.REJECTED && ProbeBlock.TRANSPORT_DISABLED in StaticProbeGate.blockers(snapshot,valid,true,true,ProbeEvidence(true,true,true,true,true))) }
-    test("RGB projection sixteen codes") { check(RgbOnlyPreview.profiles().count{it.productCode!=null}==16) }
+    test("RGB projection nineteen codes") { check(RgbOnlyPreview.profiles().count{it.productCode!=null}==19) }
     test("RGB projection ASUS codes") { val p=RgbOnlyPreview.profiles().associateBy{it.id}; check(p["asus-rog-phone-6"]?.productCode=="AI2201" && p["asus-rog-phone-7"]?.productCode=="AI2205" && p["asus-rog-phone-8"]?.productCode=="AI2401") }
     test("RGB geometry types") { check(RgbOnlyPreview.profiles().map{it.geometry}.toSet()==RgbGeometry.values().toSet()) }
     test("RGB geometry fallback") { listOf(null,"unknown","infinix-note-40-pro-5g","AI2201").forEach{check(RgbOnlyPreview.sample(it,a,20).geometry==RgbGeometry.GENERIC)} }
@@ -81,5 +81,10 @@ fun main() {
     test("RGB invalid schematic coordinate rejected") { check(runCatching{RgbPreviewSegment(Float.NaN,0f,0f,0f)}.isFailure && runCatching{RgbPreviewSegment(-1.1f,0f,0f,0f)}.isFailure) }
     test("RGB unsupported variant fallback") { listOf("nubia-neo-3-gt-5g-free-fire","nubia Neo 3 GT 5G Free Fire Edition","Z2465N",null).forEach { val s=RgbOnlyPreview.sample(it,a,20); check(s.geometry==RgbGeometry.GENERIC && s.physicalLocked && RgbSchematic.segments(s.geometry).isEmpty()) } }
     test("RGB ROG3 logo schematics") { check(listOf("asus-rog-phone-3","asus-rog-phone-3-strix-edition").all{RgbOnlyPreview.sample(it,a,20).geometry==RgbGeometry.LOGO}) }
+    test("RGB Neo5 research profiles") { val p=RgbOnlyPreview.profiles().associateBy{it.id}; check(p["nubia-neo-5-5g"]?.productCode=="Z2571N" && p["nubia-neo-5-gt"]?.productCode=="Z2570N" && listOf("nubia-neo-5-5g","nubia-neo-5-gt").all{p[it]?.geometry==RgbGeometry.GENERIC}) }
+    test("RGB new product codes never select profiles") { listOf("Z2571N","Z2570N","X6873","infinix-gt-30-pro-blade-white","infinix-gt-30-pro-shadow-ash").forEach{check(RgbOnlyPreview.sample(it,a,20).profile==null)} }
+    test("RGB Mecha and Dark Flare geometry") { check(RgbOnlyPreview.sample("infinix-gt-20-pro",a,20).geometry==RgbGeometry.MECHA_LOOP && RgbOnlyPreview.sample("infinix-gt-30-pro",a,20).geometry==RgbGeometry.FOUR_STRIPS && RgbOnlyPreview.sample("infinix-gt-30-pro",a,20).profile?.productCode=="X6873") }
+    test("RGB new segments are normalized") { check(RgbSchematic.segments(RgbGeometry.MECHA_LOOP).size==5 && RgbSchematic.segments(RgbGeometry.FOUR_STRIPS).size==4); listOf(RgbGeometry.MECHA_LOOP,RgbGeometry.FOUR_STRIPS).forEach{g->check(RgbSchematic.segments(g).all{seg->listOf(seg.ax,seg.ay,seg.bx,seg.by).all{it.isFinite() && it in -1f..1f}})} }
+    test("RGB REDMAGIC9 schematic only") { val s=RgbOnlyPreview.sample("redmagic-9-pro",a,20); check(s.geometry==RgbGeometry.GAMING && s.physicalLocked && !s.runtimeVerified && !s.authorizedApiVerified) }
     println("TOTAL $count PASS; JVM ONLY")
 }
