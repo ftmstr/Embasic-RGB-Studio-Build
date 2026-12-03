@@ -91,8 +91,20 @@ class GeneratorTests(unittest.TestCase):
         rows = {r["id"]:r for r in self.data["profiles"]}
         for key, code in (("nubia-neo-3-5g","Z2464N"),("nubia-neo-3-gt-5g","Z2465N")):
             self.assertEqual(rows[key]["productCode"], code)
-            self.assertEqual(rows[key]["geometry"], "GENERIC")
+            self.assertEqual(rows[key]["geometry"], "STRIP_RGB" if key == "nubia-neo-3-5g" else "DIGITS_03")
             self.assertEqual(rows[key]["evidence"], "RGB_DOCUMENTED")
+
+    def test_new_geometry_assignments(self):
+        rows = {r["id"]:r for r in self.data["profiles"]}
+        self.assertEqual(rows["poco-f4-gt"]["geometry"], "X_RGB")
+        self.assertEqual(rows["asus-rog-phone-3"]["geometry"], "LOGO")
+        self.assertEqual(rows["asus-rog-phone-3-strix-edition"]["geometry"], "LOGO")
+        self.assertNotIn("nubia-neo-3-gt-5g-free-fire", rows)
+
+    def test_wait_cannot_use_new_geometry(self):
+        for shape in ("X_RGB", "STRIP_RGB", "DIGITS_03"):
+            with self.subTest(shape=shape):
+                self.reject(lambda d: next(r for r in d["profiles"] if r["evidence"] == "WAIT_RGB").update(geometry=shape))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
