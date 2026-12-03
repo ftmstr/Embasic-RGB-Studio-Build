@@ -3,7 +3,7 @@ package com.embasic.rgbstudio.hardware
 
 /** Public research labels only, not runtime device identification or API authorization. */
 enum class RgbEvidence { RGB_DOCUMENTED, WAIT_RGB }
-enum class RgbGeometry { GENERIC, DUAL_RING, LOGO, TRIANGLE, WINDOW, GAMING, X_RGB, STRIP_RGB, DIGITS_03 }
+enum class RgbGeometry { GENERIC, DUAL_RING, LOGO, TRIANGLE, WINDOW, GAMING, X_RGB, STRIP_RGB, DIGITS_03, MECHA_LOOP, FOUR_STRIPS }
 data class RgbPreviewProfile(val id: String, val label: String, val productCode: String?, val evidence: RgbEvidence, val geometry: RgbGeometry)
 data class RgbPreviewSample(val profile: RgbPreviewProfile?, val color: Rgb, val brightness: Int) {
     init { require(brightness in 0..20) }
@@ -37,6 +37,15 @@ object RgbSchematic {
             RgbPreviewSegment(-.2f,.7f,-.9f,.7f),RgbPreviewSegment(-.9f,.7f,-.9f,-.7f),
             RgbPreviewSegment(.2f,-.7f,.9f,-.7f),RgbPreviewSegment(.9f,-.7f,.9f,.7f),
             RgbPreviewSegment(.2f,0f,.9f,0f),RgbPreviewSegment(.2f,.7f,.9f,.7f))
+        // Generalized C-shaped loop, not an exact device outline.
+        RgbGeometry.MECHA_LOOP -> listOf(
+            RgbPreviewSegment(.65f,-.7f,-.35f,-.7f),RgbPreviewSegment(-.35f,-.7f,-.8f,-.3f),
+            RgbPreviewSegment(-.8f,-.3f,-.8f,.3f),RgbPreviewSegment(-.8f,.3f,-.35f,.7f),
+            RgbPreviewSegment(-.35f,.7f,.65f,.7f))
+        // Dark Flare only: two long and two short strips, same preview color.
+        RgbGeometry.FOUR_STRIPS -> listOf(
+            RgbPreviewSegment(-.8f,-.75f,-.8f,.75f),RgbPreviewSegment(.8f,-.75f,.8f,.75f),
+            RgbPreviewSegment(-.35f,-.35f,-.35f,.35f),RgbPreviewSegment(.35f,-.35f,.35f,.35f))
         else -> emptyList()
     }
 }
