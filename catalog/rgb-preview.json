@@ -351,14 +351,14 @@
       "label": "nubia Neo 5 5G (Z2571N reported)",
       "productCode": "Z2571N",
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "EAGLE_EYE"
     },
     {
       "id": "nubia-neo-5-gt",
       "label": "nubia Neo 5 GT 5G (Z2570N)",
       "productCode": "Z2570N",
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "EAGLE_EYE_FAN"
     }
   ]
 }
