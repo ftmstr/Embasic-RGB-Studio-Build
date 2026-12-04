@@ -3,7 +3,7 @@ package com.embasic.rgbstudio.hardware
 
 /** Public research labels only, not runtime device identification or API authorization. */
 enum class RgbEvidence { RGB_DOCUMENTED, WAIT_RGB }
-enum class RgbGeometry { GENERIC, DUAL_RING, LOGO, TRIANGLE, WINDOW, GAMING, X_RGB, STRIP_RGB, DIGITS_03, MECHA_LOOP, FOUR_STRIPS }
+enum class RgbGeometry { GENERIC, DUAL_RING, LOGO, TRIANGLE, WINDOW, GAMING, X_RGB, STRIP_RGB, DIGITS_03, MECHA_LOOP, FOUR_STRIPS, EAGLE_EYE, EAGLE_EYE_FAN }
 data class RgbPreviewProfile(val id: String, val label: String, val productCode: String?, val evidence: RgbEvidence, val geometry: RgbGeometry)
 data class RgbPreviewSample(val profile: RgbPreviewProfile?, val color: Rgb, val brightness: Int) {
     init { require(brightness in 0..20) }
@@ -46,6 +46,29 @@ object RgbSchematic {
         RgbGeometry.FOUR_STRIPS -> listOf(
             RgbPreviewSegment(-.8f,-.75f,-.8f,.75f),RgbPreviewSegment(.8f,-.75f,.8f,.75f),
             RgbPreviewSegment(-.35f,-.35f,-.35f,.35f),RgbPreviewSegment(.35f,-.35f,.35f,.35f))
+        // Approximate static single-eye motif; not a measured LED map.
+        RgbGeometry.EAGLE_EYE -> listOf(
+            RgbPreviewSegment(-0.85f,-0.15f,0.45f,-0.85f),
+            RgbPreviewSegment(0.45f,-0.85f,0.82f,-0.48f),
+            RgbPreviewSegment(0.82f,-0.48f,0.48f,0.05f),
+            RgbPreviewSegment(0.48f,0.05f,-0.38f,0.36f),
+            RgbPreviewSegment(-0.36f,-0.35f,-0.12f,-0.05f),
+            RgbPreviewSegment(-0.12f,-0.05f,0.18f,-0.02f),
+            RgbPreviewSegment(0.18f,-0.02f,0.43f,-0.3f))
+        // GT: one eye plus two open fan-ring arcs, no illuminated blades.
+        RgbGeometry.EAGLE_EYE_FAN -> listOf(
+            RgbPreviewSegment(-0.1f,-0.55f,0.68f,-0.95f),
+            RgbPreviewSegment(0.68f,-0.95f,0.92f,-0.65f),
+            RgbPreviewSegment(0.92f,-0.65f,0.58f,-0.34f),
+            RgbPreviewSegment(0.58f,-0.34f,0.04f,-0.34f),
+            RgbPreviewSegment(0.18f,-0.65f,0.35f,-0.48f),
+            RgbPreviewSegment(0.35f,-0.48f,0.58f,-0.58f),
+            RgbPreviewSegment(-0.64f,-0.08f,-0.87f,0.12f),
+            RgbPreviewSegment(-0.87f,0.12f,-0.87f,0.48f),
+            RgbPreviewSegment(-0.87f,0.48f,-0.64f,0.7f),
+            RgbPreviewSegment(-0.48f,-0.08f,-0.25f,0.12f),
+            RgbPreviewSegment(-0.25f,0.12f,-0.25f,0.48f),
+            RgbPreviewSegment(-0.25f,0.48f,-0.48f,0.7f))
         else -> emptyList()
     }
 }
