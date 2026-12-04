@@ -53,7 +53,7 @@ internal object GeneratedRgbPreview {
         RgbPreviewProfile("black-shark-5", "Black Shark 5 (standard)", "SHARK PAR-H0", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("nubia-neo-3-5g", "nubia Neo 3 5G (Z2464N)", "Z2464N", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.STRIP_RGB),
         RgbPreviewProfile("nubia-neo-3-gt-5g", "nubia Neo 3 GT 5G (standard Z2465N)", "Z2465N", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.DIGITS_03),
-        RgbPreviewProfile("nubia-neo-5-5g", "nubia Neo 5 5G (Z2571N reported)", "Z2571N", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
-        RgbPreviewProfile("nubia-neo-5-gt", "nubia Neo 5 GT 5G (Z2570N)", "Z2570N", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
+        RgbPreviewProfile("nubia-neo-5-5g", "nubia Neo 5 5G (Z2571N reported)", "Z2571N", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.EAGLE_EYE),
+        RgbPreviewProfile("nubia-neo-5-gt", "nubia Neo 5 GT 5G (Z2570N)", "Z2570N", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.EAGLE_EYE_FAN),
     )
 }
