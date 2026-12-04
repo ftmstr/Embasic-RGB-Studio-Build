@@ -185,7 +185,8 @@ private fun StudioTheme.scheme()=when(this){
             fun line(ax:Float,ay:Float,bx:Float,by:Float) = drawLine(c,Offset(x+ax*r,y+ay*r),Offset(x+bx*r,y+by*r),strokeWidth=w)
             when(sample.geometry){
                 RgbGeometry.X_RGB, RgbGeometry.STRIP_RGB, RgbGeometry.DIGITS_03,
-                RgbGeometry.MECHA_LOOP, RgbGeometry.FOUR_STRIPS ->
+                RgbGeometry.MECHA_LOOP, RgbGeometry.FOUR_STRIPS,
+                RgbGeometry.EAGLE_EYE, RgbGeometry.EAGLE_EYE_FAN ->
                     RgbSchematic.segments(sample.geometry).forEach { line(it.ax,it.ay,it.bx,it.by) }
                 RgbGeometry.GENERIC -> drawCircle(c,r,style=Stroke(w))
                 RgbGeometry.DUAL_RING -> listOf(-1.15f,1.15f).forEach { drawCircle(c,r*.8f,Offset(x+it*r,y),style=Stroke(w)) }
