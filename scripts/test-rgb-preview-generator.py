@@ -102,7 +102,7 @@ class GeneratorTests(unittest.TestCase):
         self.assertNotIn("nubia-neo-3-gt-5g-free-fire", rows)
 
     def test_wait_cannot_use_new_geometry(self):
-        for shape in ("X_RGB", "STRIP_RGB", "DIGITS_03", "MECHA_LOOP", "FOUR_STRIPS"):
+        for shape in ("X_RGB", "STRIP_RGB", "DIGITS_03", "MECHA_LOOP", "FOUR_STRIPS", "EAGLE_EYE", "EAGLE_EYE_FAN"):
             with self.subTest(shape=shape):
                 self.reject(lambda d: next(r for r in d["profiles"] if r["evidence"] == "WAIT_RGB").update(geometry=shape))
 
@@ -114,7 +114,13 @@ class GeneratorTests(unittest.TestCase):
         self.assertEqual(rows["redmagic-9-pro"]["geometry"], "GAMING")
         for key, code in (("nubia-neo-5-5g","Z2571N"),("nubia-neo-5-gt","Z2570N")):
             self.assertEqual(rows[key]["productCode"], code)
-            self.assertEqual(rows[key]["geometry"], "GENERIC")
+            self.assertEqual(rows[key]["geometry"], "EAGLE_EYE" if key == "nubia-neo-5-5g" else "EAGLE_EYE_FAN")
+
+    def test_neo5_geometry_inventory(self):
+        rows = self.data["profiles"]
+        self.assertEqual(len(rows), 51)
+        self.assertEqual(sum(r["geometry"] == "GENERIC" for r in rows), 21)
+        self.assertEqual(len({r["geometry"] for r in rows}), 13)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
