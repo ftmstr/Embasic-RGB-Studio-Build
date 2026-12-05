@@ -3,7 +3,7 @@ package com.embasic.rgbstudio.hardware
 
 /** Public research labels only, not runtime device identification or API authorization. */
 enum class RgbEvidence { RGB_DOCUMENTED, WAIT_RGB }
-enum class RgbGeometry { GENERIC, DUAL_RING, LOGO, TRIANGLE, WINDOW, GAMING, X_RGB, STRIP_RGB, DIGITS_03, MECHA_LOOP, FOUR_STRIPS, EAGLE_EYE, EAGLE_EYE_FAN, FAN_LOGO_X, CROSSHAIR_STRIPS, HALO_FAN_TRIGGERS }
+enum class RgbGeometry { GENERIC, DUAL_RING, LOGO, TRIANGLE, WINDOW, GAMING, X_RGB, STRIP_RGB, DIGITS_03, MECHA_LOOP, FOUR_STRIPS, EAGLE_EYE, EAGLE_EYE_FAN, FAN_LOGO_X, CROSSHAIR_STRIPS, HALO_FAN_TRIGGERS, FLASH_RING }
 data class RgbPreviewProfile(val id: String, val label: String, val productCode: String?, val evidence: RgbEvidence, val geometry: RgbGeometry)
 data class RgbPreviewSample(val profile: RgbPreviewProfile?, val color: Rgb, val brightness: Int) {
     init { require(brightness in 0..20) }
@@ -97,6 +97,13 @@ object RgbSchematic {
             RgbPreviewSegment(-.30f,-.36f,-.50f,-.36f),RgbPreviewSegment(-.50f,-.36f,-.62f,-.48f),
             RgbPreviewSegment(-.62f,-.48f,-.62f,-.68f),RgbPreviewSegment(-.62f,-.68f,-.50f,-.80f),
             RgbPreviewSegment(.85f,-.80f,.85f,-.40f),RgbPreviewSegment(.85f,.40f,.85f,.80f))
+        // REDMAGIC 10 Air: only the documented multicolor ring around the flash module.
+        // Small symbolic ring, empty center; no white camera flash, fan, logo or triggers.
+        RgbGeometry.FLASH_RING -> listOf(
+            RgbPreviewSegment(-.48f,-.82f,-.28f,-.82f),RgbPreviewSegment(-.28f,-.82f,-.14f,-.68f),
+            RgbPreviewSegment(-.14f,-.68f,-.14f,-.48f),RgbPreviewSegment(-.14f,-.48f,-.28f,-.34f),
+            RgbPreviewSegment(-.28f,-.34f,-.48f,-.34f),RgbPreviewSegment(-.48f,-.34f,-.62f,-.48f),
+            RgbPreviewSegment(-.62f,-.48f,-.62f,-.68f),RgbPreviewSegment(-.62f,-.68f,-.48f,-.82f))
         else -> emptyList()
     }
 }
