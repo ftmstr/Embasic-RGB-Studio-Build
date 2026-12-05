@@ -3,7 +3,7 @@ package com.embasic.rgbstudio.hardware
 
 /** Public research labels only, not runtime device identification or API authorization. */
 enum class RgbEvidence { RGB_DOCUMENTED, WAIT_RGB }
-enum class RgbGeometry { GENERIC, DUAL_RING, LOGO, TRIANGLE, WINDOW, GAMING, X_RGB, STRIP_RGB, DIGITS_03, MECHA_LOOP, FOUR_STRIPS, EAGLE_EYE, EAGLE_EYE_FAN, FAN_LOGO_X }
+enum class RgbGeometry { GENERIC, DUAL_RING, LOGO, TRIANGLE, WINDOW, GAMING, X_RGB, STRIP_RGB, DIGITS_03, MECHA_LOOP, FOUR_STRIPS, EAGLE_EYE, EAGLE_EYE_FAN, FAN_LOGO_X, CROSSHAIR_STRIPS }
 data class RgbPreviewProfile(val id: String, val label: String, val productCode: String?, val evidence: RgbEvidence, val geometry: RgbGeometry)
 data class RgbPreviewSample(val profile: RgbPreviewProfile?, val color: Rgb, val brightness: Int) {
     init { require(brightness in 0..20) }
@@ -78,6 +78,13 @@ object RgbSchematic {
             RgbPreviewSegment(-.8f,-.4f,-.8f,-.7f),RgbPreviewSegment(-.8f,-.7f,-.65f,-.85f),
             RgbPreviewSegment(-.65f,.02f,.65f,.02f),
             RgbPreviewSegment(-.38f,.3f,.38f,.85f),RgbPreviewSegment(-.38f,.85f,.38f,.3f))
+        // GT 50 Pro: four symbolic crosshair-style LED strips around an empty center.
+        // Not a measured layout; the liquid-cooling channels are not drawn as LEDs.
+        RgbGeometry.CROSSHAIR_STRIPS -> listOf(
+            RgbPreviewSegment(-.85f,-.8f,-.3f,-.25f),
+            RgbPreviewSegment(.85f,-.8f,.3f,-.25f),
+            RgbPreviewSegment(-.85f,.8f,-.3f,.25f),
+            RgbPreviewSegment(.85f,.8f,.3f,.25f))
         else -> emptyList()
     }
 }
