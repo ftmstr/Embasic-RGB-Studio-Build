@@ -186,7 +186,7 @@ private fun StudioTheme.scheme()=when(this){
             when(sample.geometry){
                 RgbGeometry.X_RGB, RgbGeometry.STRIP_RGB, RgbGeometry.DIGITS_03,
                 RgbGeometry.MECHA_LOOP, RgbGeometry.FOUR_STRIPS,
-                RgbGeometry.EAGLE_EYE, RgbGeometry.EAGLE_EYE_FAN, RgbGeometry.FAN_LOGO_X, RgbGeometry.CROSSHAIR_STRIPS ->
+                RgbGeometry.EAGLE_EYE, RgbGeometry.EAGLE_EYE_FAN, RgbGeometry.FAN_LOGO_X, RgbGeometry.CROSSHAIR_STRIPS, RgbGeometry.HALO_FAN_TRIGGERS ->
                     RgbSchematic.segments(sample.geometry).forEach { line(it.ax,it.ay,it.bx,it.by) }
                 RgbGeometry.GENERIC -> drawCircle(c,r,style=Stroke(w))
                 RgbGeometry.DUAL_RING -> listOf(-1.15f,1.15f).forEach { drawCircle(c,r*.8f,Offset(x+it*r,y),style=Stroke(w)) }

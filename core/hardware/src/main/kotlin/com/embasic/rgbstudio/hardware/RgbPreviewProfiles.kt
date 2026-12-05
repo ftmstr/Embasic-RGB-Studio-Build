@@ -3,7 +3,7 @@ package com.embasic.rgbstudio.hardware
 
 /** Public research labels only, not runtime device identification or API authorization. */
 enum class RgbEvidence { RGB_DOCUMENTED, WAIT_RGB }
-enum class RgbGeometry { GENERIC, DUAL_RING, LOGO, TRIANGLE, WINDOW, GAMING, X_RGB, STRIP_RGB, DIGITS_03, MECHA_LOOP, FOUR_STRIPS, EAGLE_EYE, EAGLE_EYE_FAN, FAN_LOGO_X, CROSSHAIR_STRIPS }
+enum class RgbGeometry { GENERIC, DUAL_RING, LOGO, TRIANGLE, WINDOW, GAMING, X_RGB, STRIP_RGB, DIGITS_03, MECHA_LOOP, FOUR_STRIPS, EAGLE_EYE, EAGLE_EYE_FAN, FAN_LOGO_X, CROSSHAIR_STRIPS, HALO_FAN_TRIGGERS }
 data class RgbPreviewProfile(val id: String, val label: String, val productCode: String?, val evidence: RgbEvidence, val geometry: RgbGeometry)
 data class RgbPreviewSample(val profile: RgbPreviewProfile?, val color: Rgb, val brightness: Int) {
     init { require(brightness in 0..20) }
@@ -85,6 +85,18 @@ object RgbSchematic {
             RgbPreviewSegment(.85f,-.8f,.3f,-.25f),
             RgbPreviewSegment(-.85f,.8f,-.3f,.25f),
             RgbPreviewSegment(.85f,.8f,.3f,.25f))
+        // REDMAGIC 12 Pro: symbolic cooling halo, fan-light ring and trigger strokes.
+        // Abstract arrangement only; no measured positions, coolant paths or blade lights.
+        RgbGeometry.HALO_FAN_TRIGGERS -> listOf(
+            RgbPreviewSegment(-.30f,.00f,.10f,.00f),RgbPreviewSegment(.10f,.00f,.35f,.25f),
+            RgbPreviewSegment(.35f,.25f,.35f,.55f),RgbPreviewSegment(.35f,.55f,.10f,.80f),
+            RgbPreviewSegment(.10f,.80f,-.30f,.80f),RgbPreviewSegment(-.30f,.80f,-.55f,.55f),
+            RgbPreviewSegment(-.55f,.55f,-.55f,.25f),RgbPreviewSegment(-.55f,.25f,-.30f,.00f),
+            RgbPreviewSegment(-.50f,-.80f,-.30f,-.80f),RgbPreviewSegment(-.30f,-.80f,-.18f,-.68f),
+            RgbPreviewSegment(-.18f,-.68f,-.18f,-.48f),RgbPreviewSegment(-.18f,-.48f,-.30f,-.36f),
+            RgbPreviewSegment(-.30f,-.36f,-.50f,-.36f),RgbPreviewSegment(-.50f,-.36f,-.62f,-.48f),
+            RgbPreviewSegment(-.62f,-.48f,-.62f,-.68f),RgbPreviewSegment(-.62f,-.68f,-.50f,-.80f),
+            RgbPreviewSegment(.85f,-.80f,.85f,-.40f),RgbPreviewSegment(.85f,.40f,.85f,.80f))
         else -> emptyList()
     }
 }
