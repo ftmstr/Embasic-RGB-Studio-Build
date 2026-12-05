@@ -29,7 +29,7 @@ internal object GeneratedRgbPreview {
         RgbPreviewProfile("redmagic-8s-pro", "REDMAGIC 8S Pro", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("redmagic-9-pro", "REDMAGIC 9 Pro", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GAMING),
         RgbPreviewProfile("redmagic-9s-pro", "REDMAGIC 9S Pro", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
-        RgbPreviewProfile("redmagic-10-pro", "REDMAGIC 10 Pro (not Japan)", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
+        RgbPreviewProfile("redmagic-10-pro", "REDMAGIC 10 Pro (not Japan)", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.FAN_LOGO_X),
         RgbPreviewProfile("redmagic-10-air", "REDMAGIC 10 Air", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("redmagic-10s-pro", "REDMAGIC 10S Pro", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("redmagic-11-pro", "REDMAGIC 11 Pro", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
