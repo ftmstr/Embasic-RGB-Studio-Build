@@ -13,7 +13,7 @@ internal object GeneratedRgbPreview {
         RgbPreviewProfile("redmi-17-5g", "Redmi 17 5G", "26062RN92G", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("infinix-gt-20-pro", "Infinix GT 20 Pro", "X6871", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.MECHA_LOOP),
         RgbPreviewProfile("infinix-gt-30-pro", "Infinix GT 30 Pro (Dark Flare)", "X6873", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.FOUR_STRIPS),
-        RgbPreviewProfile("infinix-gt-50-pro", "Infinix GT 50 Pro", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
+        RgbPreviewProfile("infinix-gt-50-pro", "Infinix GT 50 Pro", "X6891", RgbEvidence.RGB_DOCUMENTED, RgbGeometry.CROSSHAIR_STRIPS),
         RgbPreviewProfile("infinix-note-40", "Infinix Note 40 (not Obsidian Black)", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("infinix-note-40-5g", "Infinix Note 40 5G", null, RgbEvidence.RGB_DOCUMENTED, RgbGeometry.GENERIC),
         RgbPreviewProfile("infinix-note-40-pro-5g", "Infinix Note 40 Pro+ 5G", null, RgbEvidence.WAIT_RGB, RgbGeometry.GENERIC),
