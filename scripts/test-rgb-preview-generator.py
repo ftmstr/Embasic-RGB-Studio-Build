@@ -102,7 +102,7 @@ class GeneratorTests(unittest.TestCase):
         self.assertNotIn("nubia-neo-3-gt-5g-free-fire", rows)
 
     def test_wait_cannot_use_new_geometry(self):
-        for shape in ("X_RGB", "STRIP_RGB", "DIGITS_03", "MECHA_LOOP", "FOUR_STRIPS", "EAGLE_EYE", "EAGLE_EYE_FAN"):
+        for shape in ("X_RGB", "STRIP_RGB", "DIGITS_03", "MECHA_LOOP", "FOUR_STRIPS", "EAGLE_EYE", "EAGLE_EYE_FAN", "FAN_LOGO_X"):
             with self.subTest(shape=shape):
                 self.reject(lambda d: next(r for r in d["profiles"] if r["evidence"] == "WAIT_RGB").update(geometry=shape))
 
@@ -119,8 +119,19 @@ class GeneratorTests(unittest.TestCase):
     def test_neo5_geometry_inventory(self):
         rows = self.data["profiles"]
         self.assertEqual(len(rows), 51)
-        self.assertEqual(sum(r["geometry"] == "GENERIC" for r in rows), 21)
-        self.assertEqual(len({r["geometry"] for r in rows}), 13)
+        self.assertEqual(sum(r["geometry"] == "GENERIC" for r in rows), 20)
+        self.assertEqual(len({r["geometry"] for r in rows}), 14)
+
+    def test_redmagic10_research_only(self):
+        rows = {r["id"]: r for r in self.data["profiles"]}
+        p = rows["redmagic-10-pro"]
+        self.assertEqual(p["geometry"], "FAN_LOGO_X")
+        self.assertEqual(p["label"], "REDMAGIC 10 Pro (not Japan)")
+        self.assertEqual(p["evidence"], "RGB_DOCUMENTED")
+        self.assertIsNone(p["productCode"])
+        self.assertNotIn("redmagic-10-pro-japan", rows)
+        self.assertEqual(rows["redmagic-8-pro"]["geometry"], "GENERIC")
+        self.assertEqual(sum(r["geometry"] == "FAN_LOGO_X" for r in rows.values()), 1)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
