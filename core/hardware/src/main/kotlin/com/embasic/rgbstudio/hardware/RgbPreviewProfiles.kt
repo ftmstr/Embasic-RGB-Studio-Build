@@ -3,7 +3,7 @@ package com.embasic.rgbstudio.hardware
 
 /** Public research labels only, not runtime device identification or API authorization. */
 enum class RgbEvidence { RGB_DOCUMENTED, WAIT_RGB }
-enum class RgbGeometry { GENERIC, DUAL_RING, LOGO, TRIANGLE, WINDOW, GAMING, X_RGB, STRIP_RGB, DIGITS_03, MECHA_LOOP, FOUR_STRIPS, EAGLE_EYE, EAGLE_EYE_FAN }
+enum class RgbGeometry { GENERIC, DUAL_RING, LOGO, TRIANGLE, WINDOW, GAMING, X_RGB, STRIP_RGB, DIGITS_03, MECHA_LOOP, FOUR_STRIPS, EAGLE_EYE, EAGLE_EYE_FAN, FAN_LOGO_X }
 data class RgbPreviewProfile(val id: String, val label: String, val productCode: String?, val evidence: RgbEvidence, val geometry: RgbGeometry)
 data class RgbPreviewSample(val profile: RgbPreviewProfile?, val color: Rgb, val brightness: Int) {
     init { require(brightness in 0..20) }
@@ -69,6 +69,15 @@ object RgbSchematic {
             RgbPreviewSegment(-0.48f,-0.08f,-0.25f,0.12f),
             RgbPreviewSegment(-0.25f,0.12f,-0.25f,0.48f),
             RgbPreviewSegment(-0.25f,0.48f,-0.48f,0.7f))
+        // Non-Japan REDMAGIC 10 Pro: symbolic fan ring, branding stroke and X motif.
+        // Coordinates are abstract, not measured positions; no independently controlled zones.
+        RgbGeometry.FAN_LOGO_X -> listOf(
+            RgbPreviewSegment(-.65f,-.85f,-.35f,-.85f),RgbPreviewSegment(-.35f,-.85f,-.2f,-.7f),
+            RgbPreviewSegment(-.2f,-.7f,-.2f,-.4f),RgbPreviewSegment(-.2f,-.4f,-.35f,-.25f),
+            RgbPreviewSegment(-.35f,-.25f,-.65f,-.25f),RgbPreviewSegment(-.65f,-.25f,-.8f,-.4f),
+            RgbPreviewSegment(-.8f,-.4f,-.8f,-.7f),RgbPreviewSegment(-.8f,-.7f,-.65f,-.85f),
+            RgbPreviewSegment(-.65f,.02f,.65f,.02f),
+            RgbPreviewSegment(-.38f,.3f,.38f,.85f),RgbPreviewSegment(-.38f,.85f,.38f,.3f))
         else -> emptyList()
     }
 }
