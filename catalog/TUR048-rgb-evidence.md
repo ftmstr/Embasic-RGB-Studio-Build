@@ -1,0 +1,5 @@
+# TUR048 REDMAGIC 10 Pro static RGB evidence
+
+Manufacturer design article dated 2024-12-05: https://global.redmagic.gg/blogs/product-information/why-the-redmagic-10-pro-looks-as-good-as-it-plays identifies rear fan lighting and REDMAGIC and X logos. Manufacturer specs: https://global.redmagic.gg/pages/redmagic-10-pro-specs excludes Japan from customizable RGB lighting. Only the existing non-Japan research profile is projected; exact color/region SKU and runtime identity remain unverified.
+
+FAN_LOGO_X is an abstract 11-segment screen schematic: octagonal fan ring, symbolic branding stroke, X motif. No measured coordinates, illuminated blades, shoulder trigger lighting, independent zones, actual OEM API, firmware or physical control claim. All segments share one static preview color. Unknown/unsupported variants remain GENERIC. REDMAGIC 8 Pro remains GENERIC due to variant uncertainty (https://global.redmagic.gg/blogs/news/the-redmagic-8-pro-a-gaming-revolution). No change to historical evidence, physical lock or permissions. 51 profiles, 31 schematic, 20 generic, 14 geometries, 19 codes.
