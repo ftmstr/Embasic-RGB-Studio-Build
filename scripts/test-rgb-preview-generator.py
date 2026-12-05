@@ -102,7 +102,7 @@ class GeneratorTests(unittest.TestCase):
         self.assertNotIn("nubia-neo-3-gt-5g-free-fire", rows)
 
     def test_wait_cannot_use_new_geometry(self):
-        for shape in ("X_RGB", "STRIP_RGB", "DIGITS_03", "MECHA_LOOP", "FOUR_STRIPS", "EAGLE_EYE", "EAGLE_EYE_FAN", "FAN_LOGO_X", "CROSSHAIR_STRIPS", "HALO_FAN_TRIGGERS"):
+        for shape in ("X_RGB", "STRIP_RGB", "DIGITS_03", "MECHA_LOOP", "FOUR_STRIPS", "EAGLE_EYE", "EAGLE_EYE_FAN", "FAN_LOGO_X", "CROSSHAIR_STRIPS", "HALO_FAN_TRIGGERS", "FLASH_RING"):
             with self.subTest(shape=shape):
                 self.reject(lambda d: next(r for r in d["profiles"] if r["evidence"] == "WAIT_RGB").update(geometry=shape))
 
@@ -119,8 +119,8 @@ class GeneratorTests(unittest.TestCase):
     def test_neo5_geometry_inventory(self):
         rows = self.data["profiles"]
         self.assertEqual(len(rows), 51)
-        self.assertEqual(sum(r["geometry"] == "GENERIC" for r in rows), 18)
-        self.assertEqual(len({r["geometry"] for r in rows}), 16)
+        self.assertEqual(sum(r["geometry"] == "GENERIC" for r in rows), 17)
+        self.assertEqual(len({r["geometry"] for r in rows}), 17)
 
     def test_redmagic10_research_only(self):
         rows = {r["id"]: r for r in self.data["profiles"]}
@@ -151,9 +151,20 @@ class GeneratorTests(unittest.TestCase):
         self.assertEqual(p["evidence"], "RGB_DOCUMENTED")
         self.assertIsNone(p["productCode"])
         self.assertEqual(sum(r["geometry"] == "HALO_FAN_TRIGGERS" for r in rows.values()), 1)
-        self.assertEqual(rows["redmagic-10-air"]["geometry"], "GENERIC")
+        self.assertEqual(rows["redmagic-10-air"]["geometry"], "FLASH_RING")
         self.assertEqual(rows["redmagic-11-air"]["geometry"], "GENERIC")
         self.assertNotIn("redmagic-12-pro-unknown", rows)
+
+    def test_redmagic10_air_research_only(self):
+        rows = {r["id"]: r for r in self.data["profiles"]}
+        p = rows["redmagic-10-air"]
+        self.assertEqual(p["geometry"], "FLASH_RING")
+        self.assertEqual(p["evidence"], "RGB_DOCUMENTED")
+        self.assertIsNone(p["productCode"])
+        self.assertEqual(sum(r["geometry"] == "FLASH_RING" for r in rows.values()), 1)
+        self.assertEqual(rows["redmagic-11-air"]["geometry"], "GENERIC")
+        self.assertEqual(rows["redmagic-10-pro"]["geometry"], "FAN_LOGO_X")
+        self.assertNotIn("redmagic-10-air-unknown", rows)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
