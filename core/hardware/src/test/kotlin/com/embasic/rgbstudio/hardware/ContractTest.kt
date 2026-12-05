@@ -61,7 +61,7 @@ fun main() {
     test("RGB-only zero is screen black") { check(RgbOnlyPreview.sample(null,a,0).displayColor==Rgb.OFF) }
     test("RGB-only bounded screen scaling") { check(RgbOnlyPreview.sample(null,Rgb(255,128,0),20).displayColor==Rgb(51,25,0)) }
     test("RGB-only no change to physical gate") { check(ReadOnlyHardwareBackend().apply(valid)==Outcome.REJECTED && ProbeBlock.TRANSPORT_DISABLED in StaticProbeGate.blockers(snapshot,valid,true,true,ProbeEvidence(true,true,true,true,true))) }
-    test("RGB projection nineteen codes") { check(RgbOnlyPreview.profiles().count{it.productCode!=null}==19) }
+    test("RGB projection twenty codes") { check(RgbOnlyPreview.profiles().count{it.productCode!=null}==20) }
     test("RGB projection ASUS codes") { val p=RgbOnlyPreview.profiles().associateBy{it.id}; check(p["asus-rog-phone-6"]?.productCode=="AI2201" && p["asus-rog-phone-7"]?.productCode=="AI2205" && p["asus-rog-phone-8"]?.productCode=="AI2401") }
     test("RGB geometry types") { check(RgbOnlyPreview.profiles().map{it.geometry}.toSet()==RgbGeometry.values().toSet()) }
     test("RGB geometry fallback") { listOf(null,"unknown","infinix-note-40-pro-5g","AI2201").forEach{check(RgbOnlyPreview.sample(it,a,20).geometry==RgbGeometry.GENERIC)} }
@@ -86,11 +86,14 @@ fun main() {
     test("RGB Mecha and Dark Flare geometry") { check(RgbOnlyPreview.sample("infinix-gt-20-pro",a,20).geometry==RgbGeometry.MECHA_LOOP && RgbOnlyPreview.sample("infinix-gt-30-pro",a,20).geometry==RgbGeometry.FOUR_STRIPS && RgbOnlyPreview.sample("infinix-gt-30-pro",a,20).profile?.productCode=="X6873") }
     test("RGB new segments are normalized") { check(RgbSchematic.segments(RgbGeometry.MECHA_LOOP).size==5 && RgbSchematic.segments(RgbGeometry.FOUR_STRIPS).size==4); listOf(RgbGeometry.MECHA_LOOP,RgbGeometry.FOUR_STRIPS).forEach{g->check(RgbSchematic.segments(g).all{seg->listOf(seg.ax,seg.ay,seg.bx,seg.by).all{it.isFinite() && it in -1f..1f}})} }
     test("RGB REDMAGIC9 schematic only") { val s=RgbOnlyPreview.sample("redmagic-9-pro",a,20); check(s.geometry==RgbGeometry.GAMING && s.physicalLocked && !s.runtimeVerified && !s.authorizedApiVerified) }
-    test("RGB Neo5 schematic inventory") { val p=RgbOnlyPreview.profiles(); check(p.size==51 && p.count{it.geometry==RgbGeometry.GENERIC}==20 && p.map{it.geometry}.toSet().size==14) }
+    test("RGB Neo5 schematic inventory") { val p=RgbOnlyPreview.profiles(); check(p.size==51 && p.count{it.geometry==RgbGeometry.GENERIC}==19 && p.map{it.geometry}.toSet().size==15) }
     test("RGB Neo5 schematic normalized and distinct") { val eye=RgbSchematic.segments(RgbGeometry.EAGLE_EYE); val fan=RgbSchematic.segments(RgbGeometry.EAGLE_EYE_FAN); check(eye.size==7 && fan.size==12 && eye!=fan); (eye+fan).forEach{check(it.ax!=it.bx || it.ay!=it.by)} }
     test("RGB Neo5 schematic remains locked") { listOf("nubia-neo-5-5g","nubia-neo-5-gt").forEach{val s=RgbOnlyPreview.sample(it,a,20);check(s.physicalLocked && !s.runtimeVerified && !s.authorizedApiVerified)} }
     test("RGB REDMAGIC10 non-Japan static motif") { val p=RgbOnlyPreview.sample("redmagic-10-pro",a,20); check(p.geometry==RgbGeometry.FAN_LOGO_X && p.profile?.label=="REDMAGIC 10 Pro (not Japan)" && p.profile?.productCode==null && p.physicalLocked && !p.runtimeVerified && !p.authorizedApiVerified) }
     test("RGB REDMAGIC10 normalized distinct segments") { val s=RgbSchematic.segments(RgbGeometry.FAN_LOGO_X); check(s.size==11 && s.toSet().size==11); s.forEach{check(it.ax!=it.bx || it.ay!=it.by)}; check(s[7].bx==s[0].ax && s[7].by==s[0].ay) }
     test("RGB REDMAGIC10 Japan and names do not select") { listOf("redmagic-10-pro-japan","REDMAGIC 10 Pro","REDMAGIC 10 Pro (not Japan)","redmagic-10-pro-dusk",null).forEach { val s=RgbOnlyPreview.sample(it,a,20); check(s.profile==null && s.geometry==RgbGeometry.GENERIC && s.physicalLocked) } }
+    test("RGB GT50 research code and static motif") { val s=RgbOnlyPreview.sample("infinix-gt-50-pro",a,20); check(s.profile?.productCode=="X6891" && s.geometry==RgbGeometry.CROSSHAIR_STRIPS && s.physicalLocked && !s.runtimeVerified && !s.authorizedApiVerified) }
+    test("RGB GT50 four distinct normalized strips") { val s=RgbSchematic.segments(RgbGeometry.CROSSHAIR_STRIPS); check(s.size==4 && s.toSet().size==4); s.forEach{check(it.ax!=it.bx || it.ay!=it.by); check(it.ax*it.bx>0 && it.ay*it.by>0)}; check(s!=RgbSchematic.segments(RgbGeometry.FOUR_STRIPS)) }
+    test("RGB GT50 code and unknown variant do not select") { listOf("X6891","Infinix GT 50 Pro","infinix-gt-50-pro-unknown",null).forEach { val s=RgbOnlyPreview.sample(it,a,20); check(s.profile==null && s.geometry==RgbGeometry.GENERIC && s.physicalLocked) } }
     println("TOTAL $count PASS; JVM ONLY")
 }

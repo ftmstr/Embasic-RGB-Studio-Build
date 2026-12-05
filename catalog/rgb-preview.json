@@ -69,9 +69,9 @@
     {
       "id": "infinix-gt-50-pro",
       "label": "Infinix GT 50 Pro",
-      "productCode": null,
+      "productCode": "X6891",
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "CROSSHAIR_STRIPS"
     },
     {
       "id": "infinix-note-40",
