@@ -102,7 +102,7 @@ class GeneratorTests(unittest.TestCase):
         self.assertNotIn("nubia-neo-3-gt-5g-free-fire", rows)
 
     def test_wait_cannot_use_new_geometry(self):
-        for shape in ("X_RGB", "STRIP_RGB", "DIGITS_03", "MECHA_LOOP", "FOUR_STRIPS", "EAGLE_EYE", "EAGLE_EYE_FAN", "FAN_LOGO_X"):
+        for shape in ("X_RGB", "STRIP_RGB", "DIGITS_03", "MECHA_LOOP", "FOUR_STRIPS", "EAGLE_EYE", "EAGLE_EYE_FAN", "FAN_LOGO_X", "CROSSHAIR_STRIPS"):
             with self.subTest(shape=shape):
                 self.reject(lambda d: next(r for r in d["profiles"] if r["evidence"] == "WAIT_RGB").update(geometry=shape))
 
@@ -119,8 +119,8 @@ class GeneratorTests(unittest.TestCase):
     def test_neo5_geometry_inventory(self):
         rows = self.data["profiles"]
         self.assertEqual(len(rows), 51)
-        self.assertEqual(sum(r["geometry"] == "GENERIC" for r in rows), 20)
-        self.assertEqual(len({r["geometry"] for r in rows}), 14)
+        self.assertEqual(sum(r["geometry"] == "GENERIC" for r in rows), 19)
+        self.assertEqual(len({r["geometry"] for r in rows}), 15)
 
     def test_redmagic10_research_only(self):
         rows = {r["id"]: r for r in self.data["profiles"]}
@@ -132,6 +132,17 @@ class GeneratorTests(unittest.TestCase):
         self.assertNotIn("redmagic-10-pro-japan", rows)
         self.assertEqual(rows["redmagic-8-pro"]["geometry"], "GENERIC")
         self.assertEqual(sum(r["geometry"] == "FAN_LOGO_X" for r in rows.values()), 1)
+
+    def test_gt50_research_only(self):
+        rows = {r["id"]: r for r in self.data["profiles"]}
+        p = rows["infinix-gt-50-pro"]
+        self.assertEqual(p["geometry"], "CROSSHAIR_STRIPS")
+        self.assertEqual(p["productCode"], "X6891")
+        self.assertEqual(p["evidence"], "RGB_DOCUMENTED")
+        self.assertEqual(sum(r["productCode"] is not None for r in rows.values()), 20)
+        self.assertEqual(sum(r["geometry"] == "CROSSHAIR_STRIPS" for r in rows.values()), 1)
+        self.assertNotIn("infinix-gt-50-pro-unknown", rows)
+        self.assertEqual(rows["infinix-gt-30-pro"]["geometry"], "FOUR_STRIPS")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
