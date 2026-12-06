@@ -204,7 +204,7 @@
       "label": "REDMAGIC 11 Pro",
       "productCode": null,
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "FRAME_FAN_LOGO_TRIGGERS"
     },
     {
       "id": "redmagic-11-air",
