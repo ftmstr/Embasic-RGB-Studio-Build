@@ -3,7 +3,7 @@ package com.embasic.rgbstudio.hardware
 
 /** Public research labels only, not runtime device identification or API authorization. */
 enum class RgbEvidence { RGB_DOCUMENTED, WAIT_RGB }
-enum class RgbGeometry { GENERIC, DUAL_RING, LOGO, TRIANGLE, WINDOW, GAMING, X_RGB, STRIP_RGB, DIGITS_03, MECHA_LOOP, FOUR_STRIPS, EAGLE_EYE, EAGLE_EYE_FAN, FAN_LOGO_X, CROSSHAIR_STRIPS, HALO_FAN_TRIGGERS, FLASH_RING, FRAME_FAN_LOGO_TRIGGERS }
+enum class RgbGeometry { GENERIC, DUAL_RING, LOGO, TRIANGLE, WINDOW, GAMING, X_RGB, STRIP_RGB, DIGITS_03, MECHA_LOOP, FOUR_STRIPS, EAGLE_EYE, EAGLE_EYE_FAN, FAN_LOGO_X, CROSSHAIR_STRIPS, HALO_FAN_TRIGGERS, FLASH_RING, FRAME_FAN_LOGO_TRIGGERS, FAN_RING }
 data class RgbPreviewProfile(val id: String, val label: String, val productCode: String?, val evidence: RgbEvidence, val geometry: RgbGeometry)
 data class RgbPreviewSample(val profile: RgbPreviewProfile?, val color: Rgb, val brightness: Int) {
     init { require(brightness in 0..20) }
@@ -113,6 +113,13 @@ object RgbSchematic {
             RgbPreviewSegment(-.64f,-.48f,-.64f,-.68f),RgbPreviewSegment(-.64f,-.68f,-.50f,-.82f),
             RgbPreviewSegment(-.52f,.58f,.42f,.58f),RgbPreviewSegment(.85f,-.85f,.85f,-.48f),
             RgbPreviewSegment(.85f,.48f,.85f,.85f),RgbPreviewSegment(-.85f,-.32f,-.85f,.32f))
+        // REDMAGIC 10S Pro: conservative symbolic fan-light ring only.
+        // No blade lighting, logo, triggers or independent hardware regions inferred.
+        RgbGeometry.FAN_RING -> listOf(
+            RgbPreviewSegment(-.55f,-.86f,-.25f,-.86f),RgbPreviewSegment(-.25f,-.86f,-.05f,-.66f),
+            RgbPreviewSegment(-.05f,-.66f,-.05f,-.36f),RgbPreviewSegment(-.05f,-.36f,-.25f,-.16f),
+            RgbPreviewSegment(-.25f,-.16f,-.55f,-.16f),RgbPreviewSegment(-.55f,-.16f,-.75f,-.36f),
+            RgbPreviewSegment(-.75f,-.36f,-.75f,-.66f),RgbPreviewSegment(-.75f,-.66f,-.55f,-.86f))
         else -> emptyList()
     }
 }
