@@ -197,7 +197,7 @@
       "label": "REDMAGIC 10S Pro",
       "productCode": null,
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "FAN_RING"
     },
     {
       "id": "redmagic-11-pro",
@@ -218,7 +218,7 @@
       "label": "REDMAGIC 11S Pro",
       "productCode": null,
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GAMING"
+      "geometry": "FRAME_FAN_LOGO_TRIGGERS"
     },
     {
       "id": "redmagic-12-pro",
