@@ -119,7 +119,7 @@ class GeneratorTests(unittest.TestCase):
     def test_neo5_geometry_inventory(self):
         rows = self.data["profiles"]
         self.assertEqual(len(rows), 51)
-        self.assertEqual(sum(r["geometry"] == "GENERIC" for r in rows), 15)
+        self.assertEqual(sum(r["geometry"] == "GENERIC" for r in rows), 13)
         self.assertEqual(len({r["geometry"] for r in rows}), 19)
 
     def test_redmagic10_research_only(self):
@@ -188,6 +188,18 @@ class GeneratorTests(unittest.TestCase):
         self.assertEqual(sum(r["geometry"] == "FAN_RING" for r in rows.values()), 1)
         self.assertEqual(rows["redmagic-9-pro"]["geometry"], "GAMING")
         self.assertEqual(rows["redmagic-11-air"]["geometry"], "GENERIC")
+
+    def test_reused_9s_and_duel2_motifs(self):
+        rows = {r["id"]: r for r in self.data["profiles"]}
+        for key, shape, code in (("redmagic-9s-pro", "GAMING", None), ("lenovo-legion-phone-duel-2", "LOGO", "L70081")):
+            self.assertEqual(rows[key]["geometry"], shape)
+            self.assertEqual(rows[key]["productCode"], code)
+            self.assertEqual(rows[key]["evidence"], "RGB_DOCUMENTED")
+            self.assertNotIn(key+"-unknown", rows)
+        self.assertEqual(rows["redmagic-9-pro"]["geometry"], "GAMING")
+        self.assertEqual(rows["lenovo-legion-phone-duel"]["geometry"], "LOGO")
+        self.assertEqual(rows["redmagic-11-air"]["geometry"], "GENERIC")
+        self.assertEqual(rows["tecno-pova-5-pro-5g"]["geometry"], "GENERIC")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
