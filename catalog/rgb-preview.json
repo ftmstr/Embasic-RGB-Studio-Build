@@ -176,7 +176,7 @@
       "label": "REDMAGIC 9S Pro",
       "productCode": null,
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "GAMING"
     },
     {
       "id": "redmagic-10-pro",
@@ -281,7 +281,7 @@
       "label": "Lenovo Legion Phone Duel 2",
       "productCode": "L70081",
       "evidence": "RGB_DOCUMENTED",
-      "geometry": "GENERIC"
+      "geometry": "LOGO"
     },
     {
       "id": "black-shark-5-pro",
