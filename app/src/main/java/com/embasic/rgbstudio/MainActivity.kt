@@ -13,11 +13,31 @@ import androidx.compose.runtime.*
 import com.embasic.rgbstudio.hardware.*
 import rikka.shizuku.Shizuku
 import java.util.concurrent.Executors
+import java.lang.ref.WeakReference
 
 private const val PROBE_TIMEOUT_MS = 5_000L
 
 class MainActivity : ComponentActivity() {
-    private val worker = Executors.newSingleThreadExecutor()
+    private companion object {
+        val processAdmission = ProcessProbeAdmission()
+        val processWorker = Executors.newSingleThreadExecutor()
+
+        fun submitProbe(owner: WeakReference<MainActivity>, lease: ProcessProbeAdmission.Lease,
+                        flight: DiagnosticProbeGate.Ticket, ticket: Long, fallback: DiagnosticSnapshot) {
+            processWorker.execute {
+                val value = try {
+                    LocalRuntime.attempt(fallback) { ShizukuDiagnostics.inspect() }
+                } finally {
+                    processAdmission.release(lease)
+                }
+                Handler(Looper.getMainLooper()).post {
+                    owner.get()?.completeProbe(flight, ticket, fallback, value)
+                }
+            }
+        }
+    }
+    private val owner = processAdmission.newOwner()
+    private var resumed = false
     private val epoch = DiagnosticEpoch()
     private val probe = DiagnosticProbeGate(PROBE_TIMEOUT_MS)
     private val uiHandler = Handler(Looper.getMainLooper())
@@ -52,7 +72,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun invalidate() {
-        if (!epoch.active) return
+        if (!epoch.active || !resumed) return
         epoch.invalidate()
         permissionMessage = null
         status = unavailable(if (probe.timedOut) Privilege.ERROR else Privilege.OFFLINE)
@@ -65,8 +85,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refresh() {
-        if (!epoch.active || subscriptions == null) return
+        if (!epoch.active || !resumed || subscriptions == null) return
         val flight = probe.begin(SystemClock.elapsedRealtime()) ?: return
+        val lease = processAdmission.acquire(owner)
+        if (lease == null) {
+            probe.finish(flight, SystemClock.elapsedRealtime())
+            busy = false
+            status = unavailable(Privilege.ERROR)
+            return
+        }
         busy = true
         val ticket = epoch.ticket()
         val fallback = unavailable(Privilege.ERROR)
@@ -79,27 +106,11 @@ class MainActivity : ComponentActivity() {
         timeoutTask = deadline
         uiHandler.postDelayed(deadline, PROBE_TIMEOUT_MS)
         val submitted = LocalRuntime.attempt(false) {
-            worker.execute {
-                val value = LocalRuntime.attempt(fallback) { ShizukuDiagnostics.inspect() }
-                runOnUiThread {
-                    when (probe.finish(flight, SystemClock.elapsedRealtime())) {
-                        DiagnosticProbeGate.Completion.IGNORED -> Unit
-                        DiagnosticProbeGate.Completion.EXPIRED -> {
-                            clearProbeTimeout()
-                            busy = false
-                            if (epoch.active) status = fallback
-                        }
-                        DiagnosticProbeGate.Completion.ACCEPT -> {
-                            clearProbeTimeout()
-                            busy = false
-                            if (epoch.accepts(ticket)) status = value else refresh()
-                        }
-                    }
-                }
-            }
+            submitProbe(WeakReference(this), lease, flight, ticket, fallback)
             true
         }
         if (!submitted) {
+            processAdmission.release(lease)
             probe.finish(flight, SystemClock.elapsedRealtime())
             clearProbeTimeout()
             busy = false
@@ -107,7 +118,34 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() { super.onResume(); registerDiagnostics(); invalidate() }
+    private fun completeProbe(flight: DiagnosticProbeGate.Ticket, ticket: Long,
+                              fallback: DiagnosticSnapshot, value: DiagnosticSnapshot) {
+        when (probe.finish(flight, SystemClock.elapsedRealtime())) {
+            DiagnosticProbeGate.Completion.IGNORED -> Unit
+            DiagnosticProbeGate.Completion.EXPIRED -> {
+                clearProbeTimeout()
+                busy = false
+                if (epoch.active && resumed) status = fallback
+            }
+            DiagnosticProbeGate.Completion.ACCEPT -> {
+                clearProbeTimeout()
+                busy = false
+                if (epoch.active && resumed) {
+                    if (epoch.accepts(ticket)) status = value else refresh()
+                }
+            }
+        }
+    }
+
+    override fun onResume() { super.onResume(); resumed = true; registerDiagnostics(); invalidate() }
+
+    override fun onPause() {
+        resumed = false
+        epoch.invalidate()
+        permissionMessage = null
+        status = unavailable()
+        super.onPause()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -134,12 +172,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        resumed = false
         epoch.dispose()
+        processAdmission.retire(owner)
         probe.dispose()
         clearProbeTimeout()
         subscriptions?.close()
         subscriptions = null
-        worker.shutdownNow()
         super.onDestroy()
     }
 }
