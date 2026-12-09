@@ -20,6 +20,7 @@ private const val PROBE_TIMEOUT_MS = 5_000L
 class MainActivity : ComponentActivity() {
     private companion object {
         val processAdmission = ProcessProbeAdmission()
+        val permissionCodes = PermissionRequestCodes()
         val processWorker = Executors.newSingleThreadExecutor()
 
         fun submitProbe(owner: WeakReference<MainActivity>, lease: ProcessProbeAdmission.Lease,
@@ -43,6 +44,8 @@ class MainActivity : ComponentActivity() {
     private val uiHandler = Handler(Looper.getMainLooper())
     private var timeoutTask: Runnable? = null
     private var subscriptions: LocalSubscriptions? = null
+    private val callbackFence = DiagnosticCallbackFence(permissionCodes)
+    private var listenerSession: DiagnosticCallbackFence.Session? = null
     private val identity by lazy {
         DeviceIdentity(Build.MANUFACTURER, Build.BRAND, Build.MODEL, Build.DEVICE,
             Build.VERSION.SDK_INT, Build.FINGERPRINT, Build.DISPLAY, Build.VERSION.INCREMENTAL)
@@ -55,13 +58,21 @@ class MainActivity : ComponentActivity() {
         DiagnosticSnapshot(DeviceMatcher.classify(identity), privilege, BinderState.NOT_CHECKED)
 
     private fun registerDiagnostics() {
-        if (!epoch.active || subscriptions != null) return
-        // Construct and register optional listeners only after the core content has been installed.
+        if (!epoch.active || !resumed || subscriptions != null) return
+        val session = callbackFence.open() ?: return
+        listenerSession = session
+        val weak = WeakReference(this)
+        val handler = uiHandler
+        // Always enqueue, including callbacks already on main: do not reenter the SDK listener dispatch.
         subscriptions = LocalRuntime.attempt<LocalSubscriptions?>(null) {
-            val received = Shizuku.OnBinderReceivedListener { runOnUiThread { invalidate() } }
-            val dead = Shizuku.OnBinderDeadListener { runOnUiThread { invalidate() } }
+            val received = Shizuku.OnBinderReceivedListener {
+                handler.post { weak.get()?.onDiagnosticCallback(session, false) }
+            }
+            val dead = Shizuku.OnBinderDeadListener {
+                handler.post { weak.get()?.onDiagnosticCallback(session, true) }
+            }
             val permission = Shizuku.OnRequestPermissionResultListener { code, _ ->
-                if (code == 2102) runOnUiThread { invalidate() }
+                handler.post { weak.get()?.onPermissionCallback(session, code) }
             }
             LocalSubscriptions.install(
                 LocalSubscriptions.Hook({ Shizuku.addBinderReceivedListener(received) }, { Shizuku.removeBinderReceivedListener(received) }),
@@ -69,6 +80,36 @@ class MainActivity : ComponentActivity() {
                 LocalSubscriptions.Hook({ Shizuku.addRequestPermissionResultListener(permission) }, { Shizuku.removeRequestPermissionResultListener(permission) })
             )
         }
+        if (subscriptions == null) closeDiagnostics()
+    }
+
+    private fun closeDiagnostics() {
+        listenerSession?.let { callbackFence.close(it) }
+        listenerSession = null
+        val old = subscriptions
+        subscriptions = null
+        old?.close()
+    }
+
+    private fun onDiagnosticCallback(session: DiagnosticCallbackFence.Session, dead: Boolean) {
+        if (!epoch.active || !resumed || !callbackFence.accepts(session)) return
+        if (dead) callbackFence.cancelPermission(session)
+        invalidate()
+    }
+
+    private fun onPermissionCallback(session: DiagnosticCallbackFence.Session, code: Int) {
+        if (!epoch.active || !resumed || !callbackFence.finishPermission(session, code)) return
+        // Result is only an invalidation hint; inspect current identity and privilege again.
+        invalidate()
+    }
+
+    private fun requestDiagnosticsPermission() {
+        if (!epoch.active || !resumed || subscriptions == null) return
+        val session = listenerSession ?: return
+        val code = callbackFence.beginPermission(session) ?: return
+        val sent = LocalRuntime.attempt(false) { ShizukuDiagnostics.requestPermission(code) }
+        if (!sent) callbackFence.finishPermission(session, code)
+        permissionMessage = sent
     }
 
     private fun invalidate() {
@@ -100,7 +141,7 @@ class MainActivity : ComponentActivity() {
         val deadline = Runnable {
             if (epoch.active && probe.expire(flight, SystemClock.elapsedRealtime())) {
                 busy = false
-                status = fallback
+                if (resumed) status = fallback
             }
         }
         timeoutTask = deadline
@@ -144,6 +185,7 @@ class MainActivity : ComponentActivity() {
         epoch.invalidate()
         permissionMessage = null
         status = unavailable()
+        closeDiagnostics()
         super.onPause()
     }
 
@@ -163,12 +205,11 @@ class MainActivity : ComponentActivity() {
             }
             StudioScreen(identity, status, busy, permissionMessage,
                 { registerDiagnostics(); invalidate() },
-                { permissionMessage = if (subscriptions == null) false else LocalRuntime.attempt(false) { ShizukuDiagnostics.requestPermission() } },
+                { requestDiagnosticsPermission() },
                 language, theme,
                 { language=it; save("language",it.name) },
                 { theme=it; save("theme",it.name) })
         }
-        registerDiagnostics()
     }
 
     override fun onDestroy() {
@@ -177,8 +218,7 @@ class MainActivity : ComponentActivity() {
         processAdmission.retire(owner)
         probe.dispose()
         clearProbeTimeout()
-        subscriptions?.close()
-        subscriptions = null
+        closeDiagnostics()
         super.onDestroy()
     }
 }
