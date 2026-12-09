@@ -14,9 +14,9 @@ object ShizukuDiagnostics {
         if (!Shizuku.pingBinder()) Privilege.OFFLINE
         else PrivilegePolicy.classify(true, Shizuku.getUid(), Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED)
     } catch (_: Exception) { Privilege.ERROR } catch (_: LinkageError) { Privilege.ERROR }
-    fun requestPermission(): Boolean = try {
+    fun requestPermission(requestCode: Int): Boolean = try {
         if (DeviceMatcher.classify(identity()) != DeviceMatch.TARGET_CANDIDATE || privilege() != Privilege.DENIED || Shizuku.shouldShowRequestPermissionRationale()) false
-        else { Shizuku.requestPermission(2102); true }
+        else { Shizuku.requestPermission(requestCode); true }
     } catch (_: Exception) { false } catch (_: LinkageError) { false }
     fun inspect(): DiagnosticSnapshot {
         val match = DeviceMatcher.classify(identity())
