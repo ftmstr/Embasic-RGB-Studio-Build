@@ -2,6 +2,9 @@ package com.embasic.rgbstudio
 
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.widget.Toast
 import com.embasic.rgbstudio.animation.*
 import androidx.activity.ComponentActivity
@@ -11,10 +14,14 @@ import com.embasic.rgbstudio.hardware.*
 import rikka.shizuku.Shizuku
 import java.util.concurrent.Executors
 
+private const val PROBE_TIMEOUT_MS = 5_000L
+
 class MainActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val epoch = DiagnosticEpoch()
-    private var running = false
+    private val probe = DiagnosticProbeGate(PROBE_TIMEOUT_MS)
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private var timeoutTask: Runnable? = null
     private var subscriptions: LocalSubscriptions? = null
     private val identity by lazy {
         DeviceIdentity(Build.MANUFACTURER, Build.BRAND, Build.MODEL, Build.DEVICE,
@@ -48,29 +55,54 @@ class MainActivity : ComponentActivity() {
         if (!epoch.active) return
         epoch.invalidate()
         permissionMessage = null
-        status = unavailable()
+        status = unavailable(if (probe.timedOut) Privilege.ERROR else Privilege.OFFLINE)
         refresh()
     }
 
+    private fun clearProbeTimeout() {
+        timeoutTask?.let { uiHandler.removeCallbacks(it) }
+        timeoutTask = null
+    }
+
     private fun refresh() {
-        if (!epoch.active || running || subscriptions == null) return
-        running = true; busy = true
+        if (!epoch.active || subscriptions == null) return
+        val flight = probe.begin(SystemClock.elapsedRealtime()) ?: return
+        busy = true
         val ticket = epoch.ticket()
         val fallback = unavailable(Privilege.ERROR)
+        val deadline = Runnable {
+            if (epoch.active && probe.expire(flight, SystemClock.elapsedRealtime())) {
+                busy = false
+                status = fallback
+            }
+        }
+        timeoutTask = deadline
+        uiHandler.postDelayed(deadline, PROBE_TIMEOUT_MS)
         val submitted = LocalRuntime.attempt(false) {
             worker.execute {
                 val value = LocalRuntime.attempt(fallback) { ShizukuDiagnostics.inspect() }
                 runOnUiThread {
-                    if (epoch.active) {
-                        running = false; busy = false
-                        if (epoch.accepts(ticket)) status = value else refresh()
+                    when (probe.finish(flight, SystemClock.elapsedRealtime())) {
+                        DiagnosticProbeGate.Completion.IGNORED -> Unit
+                        DiagnosticProbeGate.Completion.EXPIRED -> {
+                            clearProbeTimeout()
+                            busy = false
+                            if (epoch.active) status = fallback
+                        }
+                        DiagnosticProbeGate.Completion.ACCEPT -> {
+                            clearProbeTimeout()
+                            busy = false
+                            if (epoch.accepts(ticket)) status = value else refresh()
+                        }
                     }
                 }
             }
             true
         }
         if (!submitted) {
-            running = false; busy = false
+            probe.finish(flight, SystemClock.elapsedRealtime())
+            clearProbeTimeout()
+            busy = false
             if (epoch.accepts(ticket)) status = fallback
         }
     }
@@ -103,6 +135,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         epoch.dispose()
+        probe.dispose()
+        clearProbeTimeout()
         subscriptions?.close()
         subscriptions = null
         worker.shutdownNow()
