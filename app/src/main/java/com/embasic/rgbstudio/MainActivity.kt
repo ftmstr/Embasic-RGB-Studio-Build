@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
         val processAdmission = ProcessProbeAdmission()
         val permissionCodes = PermissionRequestCodes()
         val processWorker = Executors.newSingleThreadExecutor()
+        val storageWorker = preferenceExecutor()
 
         fun submitProbe(owner: WeakReference<MainActivity>, lease: ProcessProbeAdmission.Lease,
                         flight: DiagnosticProbeGate.Ticket, ticket: Long, fallback: DiagnosticSnapshot) {
@@ -53,6 +54,10 @@ class MainActivity : ComponentActivity() {
     private var status by mutableStateOf(DiagnosticSnapshot(DeviceMatch.UNKNOWN, Privilege.OFFLINE, BinderState.NOT_CHECKED))
     private var busy by mutableStateOf(false)
     private var permissionMessage by mutableStateOf<Boolean?>(null)
+    private val preferenceRevision = PreferenceRevision()
+    private lateinit var prefs: PreferenceIo
+    private var language by mutableStateOf(StudioPresentation.language(null))
+    private var theme by mutableStateOf(StudioPresentation.theme(null))
 
     private fun unavailable(privilege: Privilege = Privilege.OFFLINE) =
         DiagnosticSnapshot(DeviceMatcher.classify(identity), privilege, BinderState.NOT_CHECKED)
@@ -189,32 +194,62 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    private fun loadPreferences() {
+        val weak = WeakReference(this)
+        val handler = uiHandler
+        for (key in PreferenceKey.values()) {
+            val ticket = preferenceRevision.issue(key)
+            prefs.read(key) { value ->
+                handler.post { weak.get()?.acceptPreference(key, ticket, value) }
+            }
+        }
+    }
+
+    private fun acceptPreference(key: PreferenceKey, ticket: PreferenceRevision.Ticket, value: String?) {
+        if (!preferenceRevision.accepts(ticket)) return
+        when (key) {
+            PreferenceKey.LANGUAGE -> language = StudioPresentation.language(value)
+            PreferenceKey.THEME -> theme = StudioPresentation.theme(value)
+        }
+    }
+
+    private fun savePreference(key: PreferenceKey, value: String) {
+        val ticket = preferenceRevision.issue(key)
+        val weak = WeakReference(this)
+        val handler = uiHandler
+        val submitted = prefs.write(key, value) { success ->
+            handler.post { weak.get()?.onPreferenceWrite(ticket, success) }
+        }
+        if (!submitted) onPreferenceWrite(ticket, false)
+    }
+
+    private fun onPreferenceWrite(ticket: PreferenceRevision.Ticket, success: Boolean) {
+        if (!preferenceRevision.accepts(ticket) || success || !resumed) return
+        Toast.makeText(this, language.text("Tercihin diske kaydedildiği doğrulanamadı.",
+            "Preference disk write could not be confirmed."), Toast.LENGTH_SHORT).show()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val prefs = LocalStringPreferences(
-            { key -> getSharedPreferences("studio_preferences", MODE_PRIVATE).getString(key, null) },
-            { key, value -> getSharedPreferences("studio_preferences", MODE_PRIVATE).edit().putString(key, value).apply() }
-        )
+        val context = applicationContext
+        prefs = PreferenceIo(storageWorker,
+            { key -> context.getSharedPreferences("studio_preferences", MODE_PRIVATE).getString(key.storageKey, null) },
+            { key, value -> context.getSharedPreferences("studio_preferences", MODE_PRIVATE).edit().putString(key.storageKey, value).commit() })
         setContent {
-            var language by remember { mutableStateOf(StudioPresentation.language(prefs.read("language"))) }
-            var theme by remember { mutableStateOf(StudioPresentation.theme(prefs.read("theme"))) }
-            fun save(key: String, value: String) {
-                if (!prefs.write(key, value)) Toast.makeText(this@MainActivity,
-                    language.text("Tercih kaydedilemedi; bu oturumda kullanılacak.", "Preference could not be saved; it is used for this session."),
-                    Toast.LENGTH_SHORT).show()
-            }
             StudioScreen(identity, status, busy, permissionMessage,
                 { registerDiagnostics(); invalidate() },
                 { requestDiagnosticsPermission() },
                 language, theme,
-                { language=it; save("language",it.name) },
-                { theme=it; save("theme",it.name) })
+                { language=it; savePreference(PreferenceKey.LANGUAGE,it.name) },
+                { theme=it; savePreference(PreferenceKey.THEME,it.name) })
         }
+        loadPreferences()
     }
 
     override fun onDestroy() {
         resumed = false
         epoch.dispose()
+        preferenceRevision.dispose()
         processAdmission.retire(owner)
         probe.dispose()
         clearProbeTimeout()
