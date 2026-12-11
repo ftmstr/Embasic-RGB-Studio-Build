@@ -66,6 +66,8 @@ class MainActivity : ComponentActivity() {
     private var permissionMessage by mutableStateOf<Boolean?>(null)
     private val preferenceRevision = PreferenceRevision()
     private lateinit var prefs: CoalescingPreferenceIo
+    private var preferenceObserver: CoalescingPreferenceIo.Observer? = null
+    private val warnedPreferences = mutableMapOf<PreferenceKey, CoalescingPreferenceIo.Receipt>()
     private var language by mutableStateOf(StudioPresentation.language(null))
     private var theme by mutableStateOf(StudioPresentation.theme(null))
 
@@ -193,10 +195,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() { super.onResume(); resumed = true; registerDiagnostics(); invalidate() }
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        observePreferences()
+        registerDiagnostics()
+        invalidate()
+    }
 
     override fun onPause() {
         resumed = false
+        stopObservingPreferences()
         epoch.invalidate()
         permissionMessage = null
         status = unavailable()
@@ -217,24 +226,50 @@ class MainActivity : ComponentActivity() {
 
     private fun acceptPreference(key: PreferenceKey, ticket: PreferenceRevision.Ticket, value: String?) {
         if (!preferenceRevision.accepts(ticket)) return
+        val current = prefs.receipt(key)?.value ?: value
         when (key) {
-            PreferenceKey.LANGUAGE -> language = StudioPresentation.language(value)
-            PreferenceKey.THEME -> theme = StudioPresentation.theme(value)
+            PreferenceKey.LANGUAGE -> language = StudioPresentation.language(current)
+            PreferenceKey.THEME -> theme = StudioPresentation.theme(current)
         }
+        reportPreferenceFailures()
     }
 
     private fun savePreference(key: PreferenceKey, value: String) {
-        val ticket = preferenceRevision.issue(key)
-        val weak = WeakReference(this)
-        val handler = uiHandler
-        val submitted = prefs.write(key, value) { success ->
-            handler.post { weak.get()?.onPreferenceWrite(ticket, success) }
-        }
-        if (!submitted) onPreferenceWrite(ticket, false)
+        preferenceRevision.issue(key)
+        if (!prefs.write(key, value) {} && resumed) showPreferenceWarning()
     }
 
-    private fun onPreferenceWrite(ticket: PreferenceRevision.Ticket, success: Boolean) {
-        if (!preferenceRevision.accepts(ticket) || success || !resumed) return
+    private fun observePreferences() {
+        stopObservingPreferences()
+        val weak = WeakReference(this)
+        val handler = uiHandler
+        preferenceObserver = prefs.observe {
+            handler.post { weak.get()?.reportPreferenceFailures() }
+        }
+        reportPreferenceFailures()
+    }
+
+    private fun stopObservingPreferences() {
+        preferenceObserver?.let { prefs.stopObserving(it) }
+        preferenceObserver = null
+    }
+
+    private fun reportPreferenceFailures() {
+        val observer = preferenceObserver ?: return
+        if (!resumed || !epoch.active || !prefs.isObserving(observer)) return
+        var warn = false
+        for (key in PreferenceKey.values()) {
+            val receipt = prefs.receipt(key)
+            if (receipt?.state == CoalescingPreferenceIo.State.FAILED &&
+                warnedPreferences[key] !== receipt) {
+                warnedPreferences[key] = receipt
+                warn = true
+            }
+        }
+        if (warn) showPreferenceWarning()
+    }
+
+    private fun showPreferenceWarning() {
         Toast.makeText(this, language.text("Tercihin diske kaydedildiği doğrulanamadı.",
             "Preference disk write could not be confirmed."), Toast.LENGTH_SHORT).show()
     }
@@ -255,6 +290,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         resumed = false
+        stopObservingPreferences()
         epoch.dispose()
         preferenceRevision.dispose()
         processAdmission.retire(owner)

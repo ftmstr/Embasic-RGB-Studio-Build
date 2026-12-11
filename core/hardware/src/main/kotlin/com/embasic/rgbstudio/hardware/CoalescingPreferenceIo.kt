@@ -13,21 +13,46 @@ class CoalescingPreferenceIo(private val executor: Executor,
     private data class Slot(val key: PreferenceKey, val write: Boolean)
     private val lock = Any()
     private val pending = linkedMapOf<Slot, () -> Unit>()
-    private val desired = mutableMapOf<PreferenceKey, String>()
+    enum class State { PENDING, COMMIT_CONFIRMED, FAILED }
+    /** Immutable identity receipt for the latest admitted selection; not crash durability. */
+    class Receipt internal constructor(val value: String, val state: State)
+    class Observer internal constructor(internal val changed: () -> Unit)
+    private val desired = mutableMapOf<PreferenceKey, Receipt>()
+    private var observer: Observer? = null
+
+    fun receipt(key: PreferenceKey): Receipt? = synchronized(lock) { desired[key] }
+    /** Only one resumed owner is retained. Notifications are hints; re-read current receipts. */
+    fun observe(changed: () -> Unit): Observer = synchronized(lock) {
+        Observer(changed).also { observer = it }
+    }
+    fun stopObserving(owner: Observer) = synchronized(lock) {
+        if (observer === owner) observer = null
+    }
+    fun isObserving(owner: Observer): Boolean = synchronized(lock) { observer === owner }
     private var scheduled = false
 
     fun read(key: PreferenceKey, done: (String?) -> Unit): Boolean = synchronized(lock) {
         offer(Slot(key, false)) {
-            val value = synchronized(lock) { desired[key] }
+            val value = synchronized(lock) { desired[key]?.value }
                 ?: LocalRuntime.attempt<String?>(null) { readValue(key) }
             done(value)
         }
     }
 
     fun write(key: PreferenceKey, value: String, done: (Boolean) -> Unit): Boolean = synchronized(lock) {
-        val prior = desired.put(key, value)
+        val request = Receipt(value, State.PENDING)
+        val prior = desired.put(key, request)
         val accepted = offer(Slot(key, true)) {
-            done(LocalRuntime.attempt(false) { commitValue(key, value) })
+            val success = LocalRuntime.attempt(false) { commitValue(key, value) }
+            val notify = synchronized(lock) {
+                if (desired[key] !== request) null else {
+                    desired[key] = Receipt(value, if (success) State.COMMIT_CONFIRMED else State.FAILED)
+                    observer
+                }
+            }
+            // A captured observer can be replaced before delivery. Its owner must recheck identity.
+            notify?.let { LocalRuntime.attempt(Unit, it.changed) }
+            done(success)
         }
         if (!accepted) {
             if (prior == null) desired.remove(key) else desired[key] = prior
