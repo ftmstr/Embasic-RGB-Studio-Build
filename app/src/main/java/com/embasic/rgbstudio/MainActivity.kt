@@ -23,6 +23,16 @@ class MainActivity : ComponentActivity() {
         val permissionCodes = PermissionRequestCodes()
         val processWorker = Executors.newSingleThreadExecutor()
         val storageWorker = preferenceExecutor()
+        private var sharedPreferencesIo: CoalescingPreferenceIo? = null
+
+        @Synchronized fun preferences(context: android.content.Context): CoalescingPreferenceIo {
+            sharedPreferencesIo?.let { return it }
+            val app = context.applicationContext
+            return CoalescingPreferenceIo(storageWorker,
+                { key -> app.getSharedPreferences("studio_preferences", android.content.Context.MODE_PRIVATE).getString(key.storageKey, null) },
+                { key, value -> app.getSharedPreferences("studio_preferences", android.content.Context.MODE_PRIVATE).edit().putString(key.storageKey, value).commit() })
+                .also { sharedPreferencesIo = it }
+        }
 
         fun submitProbe(owner: WeakReference<MainActivity>, lease: ProcessProbeAdmission.Lease,
                         flight: DiagnosticProbeGate.Ticket, ticket: Long, fallback: DiagnosticSnapshot) {
@@ -55,7 +65,7 @@ class MainActivity : ComponentActivity() {
     private var busy by mutableStateOf(false)
     private var permissionMessage by mutableStateOf<Boolean?>(null)
     private val preferenceRevision = PreferenceRevision()
-    private lateinit var prefs: PreferenceIo
+    private lateinit var prefs: CoalescingPreferenceIo
     private var language by mutableStateOf(StudioPresentation.language(null))
     private var theme by mutableStateOf(StudioPresentation.theme(null))
 
@@ -231,10 +241,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val context = applicationContext
-        prefs = PreferenceIo(storageWorker,
-            { key -> context.getSharedPreferences("studio_preferences", MODE_PRIVATE).getString(key.storageKey, null) },
-            { key, value -> context.getSharedPreferences("studio_preferences", MODE_PRIVATE).edit().putString(key.storageKey, value).commit() })
+        prefs = preferences(applicationContext)
         setContent {
             StudioScreen(identity, status, busy, permissionMessage,
                 { registerDiagnostics(); invalidate() },
