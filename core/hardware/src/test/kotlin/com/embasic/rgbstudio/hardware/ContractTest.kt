@@ -240,5 +240,36 @@ fun main() {
         val r=PreferenceReadRecovery();check(r.begin(k,false));check(!r.begin(k,false)&&!r.begin(k,true));r.finish(k,false);check(r.state(k)==PreferenceReadRecovery.State.FAILED&&r.begin(k,true));r.finish(k,false);check(r.state(k)==PreferenceReadRecovery.State.EXHAUSTED&&!r.begin(k,true));check(r.begin(PreferenceKey.LANGUAGE,false));r.finish(PreferenceKey.LANGUAGE,true);check(r.state(PreferenceKey.LANGUAGE)==PreferenceReadRecovery.State.READY);check(PreferenceReadRecovery().begin(k,false))
     }
     }
+
+    run {
+    val k=PreferenceKey.THEME
+    val l=PreferenceKey.LANGUAGE
+    test("Deadline exact boundary and next wake") {
+        val r=PreferenceReadRecovery { 100L }; check(r.begin(k,false))
+        val before=PreferenceWait.evaluate(r,emptyMap(),5099L); check(before.readDelayed.isEmpty()&&before.nextDelayMs==1L)
+        val at=PreferenceWait.evaluate(r,emptyMap(),5100L);check(at.readDelayed==setOf(k)&&at.nextDelayMs==null)
+    }
+    test("Deadline late read success still accepted") {
+        val r=PreferenceReadRecovery { 0L };check(r.begin(k,false));check(PreferenceWait.evaluate(r,emptyMap(),5000L).readDelayed==setOf(k));check(!r.begin(k,true));r.finish(k,true);check(r.state(k)==PreferenceReadRecovery.State.READY&&PreferenceWait.evaluate(r,emptyMap(),9000L).readDelayed.isEmpty())
+    }
+    test("Deadline late failure keeps explicit retry budget") {
+        var now=0L;val r=PreferenceReadRecovery {now};check(r.begin(k,false));now=6000;check(PreferenceWait.evaluate(r,emptyMap(),now).readDelayed==setOf(k));r.finish(k,false);check(r.begin(k,true));check(PreferenceWait.evaluate(r,emptyMap(),now).nextDelayMs==5000L);r.finish(k,false);check(!r.begin(k,true)&&r.state(k)==PreferenceReadRecovery.State.EXHAUSTED)
+    }
+    test("Deadline read supersede and session isolation") {
+        val r=PreferenceReadRecovery {0L};check(r.begin(k,false)&&r.begin(l,false));r.supersede(k);check(PreferenceWait.evaluate(r,emptyMap(),5000L).readDelayed==setOf(l));val fresh=PreferenceReadRecovery {5000L};check(fresh.begin(k,false));check(PreferenceWait.evaluate(fresh,emptyMap(),5000L).nextDelayMs==5000L)
+    }
+    test("Deadline write age survives owner handoff and late commit") {
+        var now=0L;val q=mutableListOf<Runnable>();val io=CoalescingPreferenceIo(java.util.concurrent.Executor{q.add(it)},{null},{_,_->true},{now});val a=io.observe{};check(io.writeForOwner(k,"DARK",a){});now=6000;val b=io.observe{};val pending=io.receiptsForOwner(b)!!;val d=PreferenceWait.evaluate(PreferenceReadRecovery(),pending,now);check(d.writeDelayed==setOf(k)&&d.nextDelayMs==null&&!pending.getValue(k).canRetry);q.removeAt(0).run();check(io.receipt(k)?.state==CoalescingPreferenceIo.State.COMMIT_CONFIRMED&&PreferenceWait.evaluate(PreferenceReadRecovery(),io.receipts(),now).writeDelayed.isEmpty())
+    }
+    test("Deadline replacement and rejection preserve proper age") {
+        var now=0L;var reject=false;val q=mutableListOf<Runnable>();val io=CoalescingPreferenceIo(java.util.concurrent.Executor{if(reject)throw java.util.concurrent.RejectedExecutionException();q.add(it)},{null},{_,_->false},{now});val a=io.observe{};check(io.writeForOwner(k,"old",a){});now=6000;check(io.writeForOwner(k,"new",a){});check(PreferenceWait.evaluate(PreferenceReadRecovery(),io.receipts(),now).nextDelayMs==5000L);q.removeAt(0).run();val old=io.receipt(k);reject=true;check(!io.writeForOwner(k,"rejected",a){}&&io.receipt(k)===old)
+    }
+    test("Deadline next wake selects earliest pending key") {
+        var now=0L;val r=PreferenceReadRecovery{now};check(r.begin(k,false));now=1000;check(r.begin(l,false));val w=PreferenceWait.evaluate(r,emptyMap(),4999L);check(w.nextDelayMs==1L);val at=PreferenceWait.evaluate(r,emptyMap(),5000L);check(at.readDelayed==setOf(k)&&at.nextDelayMs==1000L);check(PreferenceWait.evaluate(r,emptyMap(),6000L).nextDelayMs==null)
+    }
+    test("Deadline late failure enables only genuine write retry") {
+        var now=0L;val q=mutableListOf<Runnable>();val io=CoalescingPreferenceIo(java.util.concurrent.Executor{q.add(it)},{null},{_,_->false},{now});val a=io.observe{};check(io.writeForOwner(k,"DARK",a){});now=5000;val p=io.receipt(k)!!;check(!io.retry(k,p,a));q.removeAt(0).run();val failed=io.receipt(k)!!;check(failed.canRetry&&io.retry(k,failed,a));check(PreferenceWait.evaluate(PreferenceReadRecovery(),io.receipts(),now).nextDelayMs==5000L);q.removeAt(0).run();check(!io.receipt(k)!!.canRetry)
+    }
+    }
     println("TOTAL $count PASS; JVM ONLY")
 }
