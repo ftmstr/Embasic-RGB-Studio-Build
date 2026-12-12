@@ -238,15 +238,15 @@ class MainActivity : ComponentActivity() {
 
     private fun savePreference(key: PreferenceKey, value: String) {
         val observer = preferenceObserver ?: return
-        if (!resumed || !epoch.active || !prefs.isObserving(observer)) return
-        preferenceRevision.issue(key)
-        if (!prefs.write(key, value) {}) showPreferenceWarning()
+        if (!resumed || !epoch.active) return
+        if (prefs.writeForOwner(key, value, observer) {}) preferenceRevision.issue(key)
+        else showPreferenceWarning()
         reportPreferenceFailures()
     }
 
     private fun retryPreference(key: PreferenceKey, expected: CoalescingPreferenceIo.Receipt) {
         val observer = preferenceObserver ?: return
-        if (!resumed || !epoch.active || !prefs.isObserving(observer)) return
+        if (!resumed || !epoch.active) return
         if (prefs.retry(key, expected, observer)) preferenceRevision.issue(key)
         else Toast.makeText(this, language.text("Yeniden deneme başlatılamadı.", "Retry could not be started."), Toast.LENGTH_SHORT).show()
         reportPreferenceFailures()
@@ -256,9 +256,11 @@ class MainActivity : ComponentActivity() {
         stopObservingPreferences()
         val weak = WeakReference(this)
         val handler = uiHandler
-        preferenceObserver = prefs.observe {
+        val hint: () -> Unit = {
             handler.post { weak.get()?.reportPreferenceFailures() }
+            Unit
         }
+        preferenceObserver = prefs.observe(hint, hint)
         reportPreferenceFailures()
     }
 
@@ -270,8 +272,11 @@ class MainActivity : ComponentActivity() {
 
     private fun reportPreferenceFailures() {
         val observer = preferenceObserver ?: return
-        if (!resumed || !epoch.active || !prefs.isObserving(observer)) return
-        val snapshot = prefs.receipts()
+        if (!resumed || !epoch.active) return
+        val snapshot = prefs.receiptsForOwner(observer) ?: run {
+            preferenceActionsEnabled = false
+            return
+        }
         preferenceReceipts = snapshot
         preferenceActionsEnabled = true
         snapshot[PreferenceKey.LANGUAGE]?.let { language = StudioPresentation.language(it.value) }
