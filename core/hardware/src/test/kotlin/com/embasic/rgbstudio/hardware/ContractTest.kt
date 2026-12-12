@@ -212,5 +212,33 @@ fun main() {
         val tasks=mutableListOf<Runnable>();var reject=false;val io=CoalescingPreferenceIo(java.util.concurrent.Executor{if(reject)throw java.util.concurrent.RejectedExecutionException();tasks.add(it)},{null},{_,_->false});val a=io.observe{};check(io.writeForOwner(k,"old",a){});tasks.removeAt(0).run();val prior=io.receipt(k);reject=true;check(!io.writeForOwner(k,"new",a){}&&io.receipt(k)===prior&&tasks.isEmpty())
     }
     }
+
+    run {
+    val k=PreferenceKey.THEME
+    test("ReadRecovery stale owner rejected before scheduling") {
+        val q=mutableListOf<Runnable>();val io=CoalescingPreferenceIo(java.util.concurrent.Executor{q.add(it)},{"DARK"},{_,_->true});val a=io.observe{};io.observe{};check(!io.readForOwner(k,a){}&&q.isEmpty())
+    }
+    test("ReadRecovery replacement receives latest coalesced read") {
+        val q=mutableListOf<Runnable>();var reads=0;var old=0;var fresh:String?=null;val io=CoalescingPreferenceIo(java.util.concurrent.Executor{q.add(it)},{reads++;"DARK"},{_,_->true});val a=io.observe{};check(io.readForOwner(k,a){old++});val b=io.observe{};check(io.readForOwner(k,b){fresh=it.value});check(q.size==1);q.removeAt(0).run();check(reads==1&&old==0&&fresh=="DARK")
+    }
+    test("ReadRecovery stopped owner pending work skips backend") {
+        val q=mutableListOf<Runnable>();var reads=0;var calls=0;val io=CoalescingPreferenceIo(java.util.concurrent.Executor{q.add(it)},{reads++;null},{_,_->true});val a=io.observe{};check(io.readForOwner(k,a){calls++});io.stopObserving(a);q.removeAt(0).run();check(reads==0&&calls==0)
+    }
+    test("ReadRecovery owner displaced during backend suppresses result") {
+        val q=mutableListOf<Runnable>();var calls=0;lateinit var io:CoalescingPreferenceIo;io=CoalescingPreferenceIo(java.util.concurrent.Executor{q.add(it)},{io.observe{};"DARK"},{_,_->true});val a=io.observe{};check(io.readForOwner(k,a){calls++});q.removeAt(0).run();check(calls==0)
+    }
+    test("ReadRecovery missing and backend failure distinct") {
+        val q=mutableListOf<Runnable>();val seen=mutableListOf<CoalescingPreferenceIo.ReadResult>();val io=CoalescingPreferenceIo(java.util.concurrent.Executor{q.add(it)},{if(it==k)throw IllegalStateException() else null},{_,_->true});val a=io.observe{};for(key in PreferenceKey.values())check(io.readForOwner(key,a){seen.add(it)});q.removeAt(0).run();check(seen.size==2&&seen[0].success&&seen[0].value==null&&!seen[1].success)
+    }
+    test("ReadRecovery newer desired value wins active read") {
+        val q=mutableListOf<Runnable>();var admitted=false;var seen:CoalescingPreferenceIo.ReadResult?=null;lateinit var io:CoalescingPreferenceIo;lateinit var a:CoalescingPreferenceIo.Observer;io=CoalescingPreferenceIo(java.util.concurrent.Executor{q.add(it)},{admitted=io.writeForOwner(k,"LIGHT",a){};"DARK"},{_,_->false});a=io.observe{};check(io.readForOwner(k,a){seen=it});q.removeAt(0).run();check(admitted&&seen?.value=="LIGHT"&&seen?.success==true&&io.receipt(k)?.state==CoalescingPreferenceIo.State.FAILED)
+    }
+    test("ReadRecovery rejection and explicit later read") {
+        val q=mutableListOf<Runnable>();var reject=true;var calls=0;val io=CoalescingPreferenceIo(java.util.concurrent.Executor{if(reject)throw java.util.concurrent.RejectedExecutionException();q.add(it)},{"DARK"},{_,_->true});val a=io.observe{};check(!io.readForOwner(k,a){calls++}&&q.isEmpty()&&calls==0);reject=false;check(io.readForOwner(k,a){calls++});q.removeAt(0).run();check(calls==1)
+    }
+    test("ReadRecovery explicit budget is one retry per key and session") {
+        val r=PreferenceReadRecovery();check(r.begin(k,false));check(!r.begin(k,false)&&!r.begin(k,true));r.finish(k,false);check(r.state(k)==PreferenceReadRecovery.State.FAILED&&r.begin(k,true));r.finish(k,false);check(r.state(k)==PreferenceReadRecovery.State.EXHAUSTED&&!r.begin(k,true));check(r.begin(PreferenceKey.LANGUAGE,false));r.finish(PreferenceKey.LANGUAGE,true);check(r.state(PreferenceKey.LANGUAGE)==PreferenceReadRecovery.State.READY);check(PreferenceReadRecovery().begin(k,false))
+    }
+    }
     println("TOTAL $count PASS; JVM ONLY")
 }
