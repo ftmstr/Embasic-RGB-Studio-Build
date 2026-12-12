@@ -177,5 +177,40 @@ fun main() {
     test("Recovery rejected retry restores exact receipt") { val tasks=mutableListOf<Runnable>();var reject=false;val k=PreferenceKey.THEME;val io=CoalescingPreferenceIo(java.util.concurrent.Executor{if(reject)throw java.util.concurrent.RejectedExecutionException();tasks.add(it)},{null},{_,_->false});val o=io.observe{};check(io.write(k,"DARK"){});tasks.removeAt(0).run();val f=checkNotNull(io.receipt(k));reject=true;check(!io.retry(k,f,o)&&io.receipt(k)===f&&tasks.isEmpty());reject=false;check(io.retry(k,f,o));tasks.removeAt(0).run();check(io.receipt(k)?.retried==true) }
     test("Recovery snapshots immutable across independent key writes") { val tasks=mutableListOf<Runnable>();val io=CoalescingPreferenceIo(java.util.concurrent.Executor{tasks.add(it)},{null},{_,_->false});val k=PreferenceKey.THEME;val o=io.observe{};check(io.write(k,"DARK"){});val old=io.receipts();check(io.write(PreferenceKey.LANGUAGE,"EN"){});tasks.removeAt(0).run();check(old.size==1&&old[k]?.state==CoalescingPreferenceIo.State.PENDING);val f=checkNotNull(io.receipt(k));check(!io.retry(PreferenceKey.LANGUAGE,f,o)&&io.retry(k,f,o));tasks.removeAt(0).run();check(io.receipt(PreferenceKey.LANGUAGE)?.canRetry==true) }
     test("Recovery retry completion cannot change successor receipt") { val tasks=mutableListOf<Runnable>();val k=PreferenceKey.THEME;lateinit var io:CoalescingPreferenceIo;var calls=0;var accepted=false;io=CoalescingPreferenceIo(java.util.concurrent.Executor{tasks.add(it)},{null},{_,_->calls++;if(calls==2){accepted=io.write(k,"LIGHT"){};true}else false});val o=io.observe{};check(io.write(k,"DARK"){});tasks.removeAt(0).run();check(io.retry(k,checkNotNull(io.receipt(k)),o));tasks.removeAt(0).run();val last=checkNotNull(io.receipt(k));check(accepted&&calls==3&&last.value=="LIGHT"&&last.state==CoalescingPreferenceIo.State.FAILED&&last.canRetry) }
+
+    run {
+    val k=PreferenceKey.THEME
+    test("Owner replacement emits separate displacement hint") {
+        val tasks=mutableListOf<Runnable>();val io=CoalescingPreferenceIo(java.util.concurrent.Executor{tasks.add(it)},{null},{_,_->true});var displaced=0;var changed=0
+        val a=io.observe({displaced++},{changed++});val b=io.observe{};check(displaced==1&&changed==0&&!io.isObserving(a)&&io.isObserving(b))
+    }
+    test("Owner stale selection rejected without queue or receipt") {
+        val tasks=mutableListOf<Runnable>();val io=CoalescingPreferenceIo(java.util.concurrent.Executor{tasks.add(it)},{null},{_,_->true});val a=io.observe{};io.observe{}
+        check(!io.writeForOwner(k,"DARK",a){}&&io.receipt(k)==null&&tasks.isEmpty())
+    }
+    test("Owner current selection admitted and confirmed") {
+        val tasks=mutableListOf<Runnable>();val io=CoalescingPreferenceIo(java.util.concurrent.Executor{tasks.add(it)},{null},{_,_->true});val a=io.observe{}
+        check(io.writeForOwner(k,"DARK",a){});check(io.receiptsForOwner(a)?.get(k)?.state==CoalescingPreferenceIo.State.PENDING);tasks.removeAt(0).run();check(io.receiptsForOwner(a)?.get(k)?.state==CoalescingPreferenceIo.State.COMMIT_CONFIRMED)
+    }
+    test("Owner stopped token rejects snapshot and selection") {
+        val tasks=mutableListOf<Runnable>();val io=CoalescingPreferenceIo(java.util.concurrent.Executor{tasks.add(it)},{null},{_,_->true});val a=io.observe{};io.stopObserving(a)
+        check(io.receiptsForOwner(a)==null&&!io.writeForOwner(k,"DARK",a){}&&tasks.isEmpty())
+    }
+    test("Owner displacement exception does not prevent replacement") {
+        val io=CoalescingPreferenceIo(java.util.concurrent.Executor{error("unexpected")},{null},{_,_->true});val a=io.observe({throw IllegalStateException("hint")},{})
+        val b=io.observe{};check(!io.isObserving(a)&&io.isObserving(b))
+    }
+    test("Owner displacement callback outside state lock") {
+        val io=CoalescingPreferenceIo(java.util.concurrent.Executor{error("unexpected")},{null},{_,_->true});var unlocked=false
+        io.observe({val t=Thread{io.receipts()};t.start();t.join(1000);unlocked=!t.isAlive},{})
+        io.observe{};check(unlocked)
+    }
+    test("Owner replacement preserves admitted operation and retry identity") {
+        val tasks=mutableListOf<Runnable>();val io=CoalescingPreferenceIo(java.util.concurrent.Executor{tasks.add(it)},{null},{_,_->false});val a=io.observe{};check(io.writeForOwner(k,"DARK",a){});val b=io.observe{};tasks.removeAt(0).run();val f=checkNotNull(io.receiptsForOwner(b)?.get(k));check(io.receiptsForOwner(a)==null&&!io.retry(k,f,a)&&io.retry(k,f,b));tasks.removeAt(0).run();check(io.receipt(k)?.retried==true)
+    }
+    test("Owner rejected executor preserves exact earlier receipt") {
+        val tasks=mutableListOf<Runnable>();var reject=false;val io=CoalescingPreferenceIo(java.util.concurrent.Executor{if(reject)throw java.util.concurrent.RejectedExecutionException();tasks.add(it)},{null},{_,_->false});val a=io.observe{};check(io.writeForOwner(k,"old",a){});tasks.removeAt(0).run();val prior=io.receipt(k);reject=true;check(!io.writeForOwner(k,"new",a){}&&io.receipt(k)===prior&&tasks.isEmpty())
+    }
+    }
     println("TOTAL $count PASS; JVM ONLY")
 }
