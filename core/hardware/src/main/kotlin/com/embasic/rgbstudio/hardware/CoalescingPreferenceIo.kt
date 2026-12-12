@@ -10,12 +10,16 @@ import java.util.concurrent.Executor
 class CoalescingPreferenceIo(private val executor: Executor,
                             private val readValue: (PreferenceKey) -> String?,
                             private val commitValue: (PreferenceKey, String) -> Boolean) {
+    private var clock: () -> Long = PreferenceWait::now
+    constructor(executor: Executor, readValue: (PreferenceKey) -> String?,
+                commitValue: (PreferenceKey, String) -> Boolean, clock: () -> Long) :
+        this(executor, readValue, commitValue) { this.clock = clock }
     private data class Slot(val key: PreferenceKey, val write: Boolean)
     private val lock = Any()
     private val pending = linkedMapOf<Slot, () -> Unit>()
     enum class State { PENDING, COMMIT_CONFIRMED, FAILED }
     /** Immutable identity receipt for the latest admitted selection; not crash durability. */
-    class Receipt internal constructor(val value: String, val state: State, val retried: Boolean = false) {
+    class Receipt internal constructor(val value: String, val state: State, val retried: Boolean = false, val startedAtMs: Long = PreferenceWait.now()) {
         val canRetry: Boolean get() = state == State.FAILED && !retried
     }
     class Observer internal constructor(internal val displaced: () -> Unit, internal val changed: () -> Unit)
@@ -93,13 +97,13 @@ class CoalescingPreferenceIo(private val executor: Executor,
     }
 
     private fun writeLocked(key: PreferenceKey, value: String, retried: Boolean, done: (Boolean) -> Unit): Boolean {
-        val request = Receipt(value, State.PENDING, retried)
+        val request = Receipt(value, State.PENDING, retried, clock())
         val prior = desired.put(key, request)
         val accepted = offer(Slot(key, true)) {
             val success = LocalRuntime.attempt(false) { commitValue(key, value) }
             val notify = synchronized(lock) {
                 if (desired[key] !== request) null else {
-                    desired[key] = Receipt(value, if (success) State.COMMIT_CONFIRMED else State.FAILED, retried)
+                    desired[key] = Receipt(value, if (success) State.COMMIT_CONFIRMED else State.FAILED, retried, request.startedAtMs)
                     observer
                 }
             }
@@ -139,10 +143,12 @@ class CoalescingPreferenceIo(private val executor: Executor,
 }
 
 /** UI-thread-only read recovery, one explicit retry per key per activation. */
-class PreferenceReadRecovery {
+class PreferenceReadRecovery(private val clock: () -> Long = PreferenceWait::now) {
     enum class State { PENDING, READY, FAILED, EXHAUSTED }
     private val states = mutableMapOf<PreferenceKey, State>()
     private val retried = mutableSetOf<PreferenceKey>()
+    private val started = mutableMapOf<PreferenceKey, Long>()
+    fun pendingSince(key: PreferenceKey): Long? = started[key]?.takeIf { states[key] == State.PENDING }
     fun state(key: PreferenceKey): State? = states[key]
     fun snapshot(): Map<PreferenceKey, State> = states.toMap()
     fun begin(key: PreferenceKey, retry: Boolean): Boolean {
@@ -150,11 +156,34 @@ class PreferenceReadRecovery {
             if (states[key] != State.FAILED || !retried.add(key)) return false
         } else if (states.containsKey(key)) return false
         states[key] = State.PENDING
+        started[key] = clock()
         return true
     }
     fun finish(key: PreferenceKey, success: Boolean) {
         if (states[key] != State.PENDING) return
+        started.remove(key)
         states[key] = if (success) State.READY else if (key in retried) State.EXHAUSTED else State.FAILED
     }
-    fun supersede(key: PreferenceKey) { states[key] = State.READY }
+    fun supersede(key: PreferenceKey) { started.remove(key); states[key] = State.READY }
+}
+
+/** Presentation-only deadline: never changes a receipt or cancels I/O. */
+object PreferenceWait {
+    const val LIMIT_MS = 5000L
+    fun now(): Long = System.nanoTime() / 1_000_000L
+    data class Snapshot(val readDelayed: Set<PreferenceKey>, val writeDelayed: Set<PreferenceKey>, val nextDelayMs: Long?)
+    fun evaluate(reads: PreferenceReadRecovery, receipts: Map<PreferenceKey, CoalescingPreferenceIo.Receipt>, nowMs: Long): Snapshot {
+        val readDelayed = mutableSetOf<PreferenceKey>()
+        val writeDelayed = mutableSetOf<PreferenceKey>()
+        var next: Long? = null
+        fun visit(key: PreferenceKey, start: Long, delayed: MutableSet<PreferenceKey>) {
+            val remaining = LIMIT_MS - (nowMs - start).coerceAtLeast(0L)
+            if (remaining <= 0L) delayed.add(key) else next = minOf(next ?: remaining, remaining)
+        }
+        for (key in PreferenceKey.values()) {
+            reads.pendingSince(key)?.let { visit(key, it, readDelayed) }
+            receipts[key]?.takeIf { it.state == CoalescingPreferenceIo.State.PENDING }?.let { visit(key, it.startedAtMs, writeDelayed) }
+        }
+        return Snapshot(readDelayed.toSet(), writeDelayed.toSet(), next)
+    }
 }

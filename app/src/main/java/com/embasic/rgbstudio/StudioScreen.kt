@@ -58,7 +58,8 @@ private fun StudioTheme.scheme()=when(this){
     language:StudioLanguage,theme:StudioTheme,onLanguage:(StudioLanguage)->Unit,onTheme:(StudioTheme)->Unit,
     preferenceReceipts:Map<PreferenceKey,CoalescingPreferenceIo.Receipt> = emptyMap(), preferenceActionsEnabled:Boolean = false,
     retryPreference:(PreferenceKey,CoalescingPreferenceIo.Receipt)->Unit = { _,_ -> },
-    readStates:Map<PreferenceKey,PreferenceReadRecovery.State> = emptyMap(), retryRead:(PreferenceKey)->Unit = {}){
+    readStates:Map<PreferenceKey,PreferenceReadRecovery.State> = emptyMap(), retryRead:(PreferenceKey)->Unit = {},
+    readDelayed:Set<PreferenceKey> = emptySet(), writeDelayed:Set<PreferenceKey> = emptySet()){
     var pageName by rememberSaveable { mutableStateOf(StudioPage.HOME.name) }
     val page=StudioPage.valueOf(pageName)
     var model by remember { mutableStateOf(StudioUiState()) }
@@ -87,7 +88,7 @@ private fun StudioTheme.scheme()=when(this){
                         Column(verticalArrangement=Arrangement.spacedBy(4.dp)){StudioLanguage.values().forEach{v->FilterChip(selected=l==v,enabled=preferenceActionsEnabled,onClick={onLanguage(v)},label={Text(if(v==StudioLanguage.TR) "Türkçe" else "English")})}}
                         Text(l.text("Tema","Theme"),style=MaterialTheme.typography.titleMedium)
                         Column(verticalArrangement=Arrangement.spacedBy(4.dp)){StudioTheme.values().forEach{v->FilterChip(selected=theme==v,enabled=preferenceActionsEnabled,onClick={onTheme(v)},label={Text(when(v){StudioTheme.AMOLED->"AMOLED";StudioTheme.DARK->l.text("Koyu","Dark");StudioTheme.LIGHT->l.text("Açık","Light")})})}}
-                        PreferenceStatusPanel(preferenceReceipts,preferenceActionsEnabled,retryPreference,l,readStates,retryRead)
+                        PreferenceStatusPanel(preferenceReceipts,preferenceActionsEnabled,retryPreference,l,readStates,retryRead,readDelayed,writeDelayed)
                         Text(l.text("Dil ve tema için yerel kayıt kullanılır. Efektler manuel ve çevrimdışı.","Language and theme use local storage. Effects are manual and offline."))
                     }
                 }
@@ -98,7 +99,8 @@ private fun StudioTheme.scheme()=when(this){
 }
 @Composable private fun PreferenceStatusPanel(receipts:Map<PreferenceKey,CoalescingPreferenceIo.Receipt>,
     actionsEnabled:Boolean,retry:(PreferenceKey,CoalescingPreferenceIo.Receipt)->Unit,l:StudioLanguage,
-    readStates:Map<PreferenceKey,PreferenceReadRecovery.State>,retryRead:(PreferenceKey)->Unit){
+    readStates:Map<PreferenceKey,PreferenceReadRecovery.State>,retryRead:(PreferenceKey)->Unit,
+    readDelayed:Set<PreferenceKey>,writeDelayed:Set<PreferenceKey>){
     Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text(l.text("Tercih kayıt durumu","Preference save status"),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.titleMedium)
         if (!actionsEnabled) Text(l.text("Bu pencere etkin tercih düzenleyicisi değil; son gösterilen durum güncel olmayabilir.", "This window is not the active preference editor; the last displayed status may be stale."),modifier=Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -108,7 +110,7 @@ private fun StudioTheme.scheme()=when(this){
             val readState=readStates[key]
             val readMessage=when(readState){
                 null->l.text("Tercih henüz yüklenmedi","Preference not loaded yet")
-                PreferenceReadRecovery.State.PENDING->l.text("Tercih yükleniyor","Loading preference")
+                PreferenceReadRecovery.State.PENDING->if(key in readDelayed) l.text("Okuma gecikti; sonuç henüz bilinmiyor","Read delayed; result not yet known") else l.text("Tercih yükleniyor","Loading preference")
                 PreferenceReadRecovery.State.READY->l.text("Tercih değeri hazır","Preference value ready")
                 PreferenceReadRecovery.State.FAILED->l.text("Tercih okunamadı; gösterilen değer doğrulanmadı","Preference read failed; displayed value unconfirmed")
                 PreferenceReadRecovery.State.EXHAUSTED->l.text("Okuma yeniden denemesi kullanıldı","Read retry used")
@@ -119,7 +121,7 @@ private fun StudioTheme.scheme()=when(this){
             }
             val message=when(receipt?.state){
                 null->l.text("Bu oturumda yazma sonucu yok","No write result in this session")
-                CoalescingPreferenceIo.State.PENDING->l.text("Yazma sonucu bekleniyor","Waiting for write result")
+                CoalescingPreferenceIo.State.PENDING->if(key in writeDelayed) l.text("Yazma gecikti; işlem iptal edilmedi","Write delayed; operation not cancelled") else l.text("Yazma sonucu bekleniyor","Waiting for write result")
                 CoalescingPreferenceIo.State.COMMIT_CONFIRMED->l.text("Yazma işlemi onaylandı","Write acknowledged")
                 CoalescingPreferenceIo.State.FAILED->if(receipt.retried) l.text("Yazma doğrulanamadı; yeniden deneme kullanıldı","Write unconfirmed; retry used") else l.text("Yazma doğrulanamadı","Write unconfirmed")
             }
