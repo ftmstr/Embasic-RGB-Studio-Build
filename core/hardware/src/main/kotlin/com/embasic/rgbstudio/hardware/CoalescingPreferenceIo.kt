@@ -54,6 +54,28 @@ class CoalescingPreferenceIo(private val executor: Executor,
         }
     }
 
+    /** Successful null means no stored value; failure is not a default value. */
+    data class ReadResult(val value: String?, val success: Boolean)
+
+    /** Latest owner only; replaced pending reads still occupy one slot per key. */
+    fun readForOwner(key: PreferenceKey, owner: Observer, done: (ReadResult) -> Unit): Boolean = synchronized(lock) {
+        if (observer !== owner) return@synchronized false
+        offer(Slot(key, false)) work@{
+            val initial = synchronized(lock) {
+                if (observer !== owner) return@work
+                desired[key]?.value
+            }
+            val result = if (initial != null) ReadResult(initial, true)
+                else LocalRuntime.attempt(ReadResult(null, false)) { ReadResult(readValue(key), true) }
+            val current = synchronized(lock) {
+                if (observer !== owner) return@work
+                desired[key]?.let { ReadResult(it.value, true) } ?: result
+            }
+            // Delivery may be delayed: the UI must recheck owner and revision.
+            done(current)
+        }
+    }
+
     fun write(key: PreferenceKey, value: String, done: (Boolean) -> Unit): Boolean = synchronized(lock) {
         writeLocked(key, value, false, done)
     }
@@ -114,4 +136,25 @@ class CoalescingPreferenceIo(private val executor: Executor,
             LocalRuntime.attempt(Unit, work)
         }
     }
+}
+
+/** UI-thread-only read recovery, one explicit retry per key per activation. */
+class PreferenceReadRecovery {
+    enum class State { PENDING, READY, FAILED, EXHAUSTED }
+    private val states = mutableMapOf<PreferenceKey, State>()
+    private val retried = mutableSetOf<PreferenceKey>()
+    fun state(key: PreferenceKey): State? = states[key]
+    fun snapshot(): Map<PreferenceKey, State> = states.toMap()
+    fun begin(key: PreferenceKey, retry: Boolean): Boolean {
+        if (retry) {
+            if (states[key] != State.FAILED || !retried.add(key)) return false
+        } else if (states.containsKey(key)) return false
+        states[key] = State.PENDING
+        return true
+    }
+    fun finish(key: PreferenceKey, success: Boolean) {
+        if (states[key] != State.PENDING) return
+        states[key] = if (success) State.READY else if (key in retried) State.EXHAUSTED else State.FAILED
+    }
+    fun supersede(key: PreferenceKey) { states[key] = State.READY }
 }
