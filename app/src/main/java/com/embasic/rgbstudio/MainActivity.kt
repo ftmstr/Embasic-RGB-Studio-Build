@@ -69,6 +69,8 @@ class MainActivity : ComponentActivity() {
     private var preferenceObserver: CoalescingPreferenceIo.Observer? = null
     private var preferenceReceipts by mutableStateOf<Map<PreferenceKey, CoalescingPreferenceIo.Receipt>>(emptyMap())
     private var preferenceActionsEnabled by mutableStateOf(false)
+    private var readRecovery = PreferenceReadRecovery()
+    private var readStates by mutableStateOf<Map<PreferenceKey, PreferenceReadRecovery.State>>(emptyMap())
     private val warnedPreferences = mutableMapOf<PreferenceKey, CoalescingPreferenceIo.Receipt>()
     private var language by mutableStateOf(StudioPresentation.language(null))
     private var theme by mutableStateOf(StudioPresentation.theme(null))
@@ -201,6 +203,9 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         resumed = true
         observePreferences()
+        readRecovery = PreferenceReadRecovery()
+        readStates = emptyMap()
+        loadPreferences()
         registerDiagnostics()
         invalidate()
     }
@@ -216,30 +221,50 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun loadPreferences() {
-        val weak = WeakReference(this)
-        val handler = uiHandler
-        for (key in PreferenceKey.values()) {
-            val ticket = preferenceRevision.issue(key)
-            prefs.read(key) { value ->
-                handler.post { weak.get()?.acceptPreference(key, ticket, value) }
-            }
-        }
+        for (key in PreferenceKey.values()) startPreferenceRead(key, false)
     }
 
-    private fun acceptPreference(key: PreferenceKey, ticket: PreferenceRevision.Ticket, value: String?) {
-        if (!preferenceRevision.accepts(ticket)) return
-        val current = prefs.receipt(key)?.value ?: value
-        when (key) {
-            PreferenceKey.LANGUAGE -> language = StudioPresentation.language(current)
-            PreferenceKey.THEME -> theme = StudioPresentation.theme(current)
+    private fun startPreferenceRead(key: PreferenceKey, retry: Boolean) {
+        val observer = preferenceObserver ?: return
+        if (!resumed || !epoch.active || !prefs.isObserving(observer)) return
+        if (!readRecovery.begin(key, retry)) return
+        val ticket = preferenceRevision.issue(key)
+        val weak = WeakReference(this)
+        val handler = uiHandler
+        if (!prefs.readForOwner(key, observer) { result ->
+            handler.post { weak.get()?.acceptPreference(key, observer, ticket, result) }
+        }) readRecovery.finish(key, false)
+        readStates = readRecovery.snapshot()
+    }
+
+    private fun acceptPreference(key: PreferenceKey, observer: CoalescingPreferenceIo.Observer,
+                                 ticket: PreferenceRevision.Ticket, result: CoalescingPreferenceIo.ReadResult) {
+        if (!resumed || !epoch.active || preferenceObserver !== observer || !preferenceRevision.accepts(ticket)) return
+        val snapshot = prefs.receiptsForOwner(observer) ?: return
+        val desired = snapshot[key]
+        val success = desired != null || result.success
+        readRecovery.finish(key, success)
+        readStates = readRecovery.snapshot()
+        if (success) {
+            val current = desired?.value ?: result.value
+            when (key) {
+                PreferenceKey.LANGUAGE -> language = StudioPresentation.language(current)
+                PreferenceKey.THEME -> theme = StudioPresentation.theme(current)
+            }
         }
         reportPreferenceFailures()
+    }
+
+    private fun supersedePreferenceRead(key: PreferenceKey) {
+        preferenceRevision.issue(key)
+        readRecovery.supersede(key)
+        readStates = readRecovery.snapshot()
     }
 
     private fun savePreference(key: PreferenceKey, value: String) {
         val observer = preferenceObserver ?: return
         if (!resumed || !epoch.active) return
-        if (prefs.writeForOwner(key, value, observer) {}) preferenceRevision.issue(key)
+        if (prefs.writeForOwner(key, value, observer) {}) supersedePreferenceRead(key)
         else showPreferenceWarning()
         reportPreferenceFailures()
     }
@@ -247,7 +272,7 @@ class MainActivity : ComponentActivity() {
     private fun retryPreference(key: PreferenceKey, expected: CoalescingPreferenceIo.Receipt) {
         val observer = preferenceObserver ?: return
         if (!resumed || !epoch.active) return
-        if (prefs.retry(key, expected, observer)) preferenceRevision.issue(key)
+        if (prefs.retry(key, expected, observer)) supersedePreferenceRead(key)
         else Toast.makeText(this, language.text("Yeniden deneme başlatılamadı.", "Retry could not be started."), Toast.LENGTH_SHORT).show()
         reportPreferenceFailures()
     }
@@ -308,9 +333,9 @@ class MainActivity : ComponentActivity() {
                 language, theme,
                 { savePreference(PreferenceKey.LANGUAGE,it.name) },
                 { savePreference(PreferenceKey.THEME,it.name) },
-                preferenceReceipts, preferenceActionsEnabled, ::retryPreference)
+                preferenceReceipts, preferenceActionsEnabled, ::retryPreference,
+                readStates, { startPreferenceRead(it, true) })
         }
-        loadPreferences()
     }
 
     override fun onDestroy() {
