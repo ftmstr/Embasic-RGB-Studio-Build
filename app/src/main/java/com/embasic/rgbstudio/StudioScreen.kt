@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import com.embasic.rgbstudio.animation.*
@@ -53,7 +55,9 @@ private fun StudioTheme.scheme()=when(this){
     Button(onClick={},enabled=false){Text(l.text("Fiziksel LED testi","Physical LED test"))}
 }}}
 @Composable fun StudioScreen(identity:DeviceIdentity,status:DiagnosticSnapshot,busy:Boolean,permissionMessage:Boolean?,refresh:()->Unit,requestPermission:()->Unit,
-    language:StudioLanguage,theme:StudioTheme,onLanguage:(StudioLanguage)->Unit,onTheme:(StudioTheme)->Unit){
+    language:StudioLanguage,theme:StudioTheme,onLanguage:(StudioLanguage)->Unit,onTheme:(StudioTheme)->Unit,
+    preferenceReceipts:Map<PreferenceKey,CoalescingPreferenceIo.Receipt> = emptyMap(), preferenceActionsEnabled:Boolean = false,
+    retryPreference:(PreferenceKey,CoalescingPreferenceIo.Receipt)->Unit = { _,_ -> }){
     var pageName by rememberSaveable { mutableStateOf(StudioPage.HOME.name) }
     val page=StudioPage.valueOf(pageName)
     var model by remember { mutableStateOf(StudioUiState()) }
@@ -79,16 +83,38 @@ private fun StudioTheme.scheme()=when(this){
                     StudioPage.AUTOMATION->AutomationPanel(l)
                     StudioPage.SETTINGS->{
                         Text(l.text("Dil","Language"),style=MaterialTheme.typography.titleMedium)
-                        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){StudioLanguage.values().forEach{v->FilterChip(selected=l==v,onClick={onLanguage(v)},label={Text(if(v==StudioLanguage.TR) "Türkçe" else "English")})}}
+                        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){StudioLanguage.values().forEach{v->FilterChip(selected=l==v,enabled=preferenceActionsEnabled,onClick={onLanguage(v)},label={Text(if(v==StudioLanguage.TR) "Türkçe" else "English")})}}
                         Text(l.text("Tema","Theme"),style=MaterialTheme.typography.titleMedium)
-                        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){StudioTheme.values().forEach{v->FilterChip(selected=theme==v,onClick={onTheme(v)},label={Text(when(v){StudioTheme.AMOLED->"AMOLED";StudioTheme.DARK->l.text("Koyu","Dark");StudioTheme.LIGHT->l.text("Açık","Light")})})}}
-                        Text(l.text("Dil, tema, açıkça kaydedilen taslak ve favoriler cihazda saklanır. Efektler manuel ve çevrimdışı.","Language, theme, explicitly saved draft and favorites are stored locally. Effects are manual and offline."))
+                        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){StudioTheme.values().forEach{v->FilterChip(selected=theme==v,enabled=preferenceActionsEnabled,onClick={onTheme(v)},label={Text(when(v){StudioTheme.AMOLED->"AMOLED";StudioTheme.DARK->l.text("Koyu","Dark");StudioTheme.LIGHT->l.text("Açık","Light")})})}}
+                        PreferenceStatusPanel(preferenceReceipts,preferenceActionsEnabled,retryPreference,l)
+                        Text(l.text("Dil ve tema için yerel kayıt kullanılır. Efektler manuel ve çevrimdışı.","Language and theme use local storage. Effects are manual and offline."))
                     }
                 }
                 LockNotice(l)
             }}
         }
     }
+}
+@Composable private fun PreferenceStatusPanel(receipts:Map<PreferenceKey,CoalescingPreferenceIo.Receipt>,
+    actionsEnabled:Boolean,retry:(PreferenceKey,CoalescingPreferenceIo.Receipt)->Unit,l:StudioLanguage){
+    Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Text(l.text("Tercih kayıt durumu","Preference save status"),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.titleMedium)
+        PreferenceKey.values().forEach { key ->
+            val receipt=receipts[key]
+            val label=when(key){PreferenceKey.LANGUAGE->l.text("Dil","Language");PreferenceKey.THEME->l.text("Tema","Theme")}
+            val message=when(receipt?.state){
+                null->l.text("Bu oturumda yazma sonucu yok","No write result in this session")
+                CoalescingPreferenceIo.State.PENDING->l.text("Yazma sonucu bekleniyor","Waiting for write result")
+                CoalescingPreferenceIo.State.COMMIT_CONFIRMED->l.text("Yazma işlemi onaylandı","Write acknowledged")
+                CoalescingPreferenceIo.State.FAILED->if(receipt.retried) l.text("Yazma doğrulanamadı; yeniden deneme kullanıldı","Write unconfirmed; retry used") else l.text("Yazma doğrulanamadı","Write unconfirmed")
+            }
+            Text("$label: $message",modifier=Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            if(receipt!=null && receipt.canRetry) OutlinedButton(enabled=actionsEnabled,onClick={retry(key,receipt)}){
+                Text(l.text("$label kaydını yeniden dene","Retry $label save"))
+            }
+        }
+        Text(l.text("Durum yalnız mevcut süreçteki yazma sonucudur; yeniden başlatma sonrası kalıcılık garantisi değildir.","Status reflects this process's write result, not a guarantee of persistence after restart."),style=MaterialTheme.typography.bodySmall)
+    }}
 }
 @Composable private fun DiagnosticsPanel(id:DeviceIdentity,status:DiagnosticSnapshot,busy:Boolean,msg:Boolean?,refresh:()->Unit,request:()->Unit,l:StudioLanguage){
     Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){

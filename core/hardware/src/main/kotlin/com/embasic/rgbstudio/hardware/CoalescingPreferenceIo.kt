@@ -15,12 +15,15 @@ class CoalescingPreferenceIo(private val executor: Executor,
     private val pending = linkedMapOf<Slot, () -> Unit>()
     enum class State { PENDING, COMMIT_CONFIRMED, FAILED }
     /** Immutable identity receipt for the latest admitted selection; not crash durability. */
-    class Receipt internal constructor(val value: String, val state: State)
+    class Receipt internal constructor(val value: String, val state: State, val retried: Boolean = false) {
+        val canRetry: Boolean get() = state == State.FAILED && !retried
+    }
     class Observer internal constructor(internal val changed: () -> Unit)
     private val desired = mutableMapOf<PreferenceKey, Receipt>()
     private var observer: Observer? = null
 
     fun receipt(key: PreferenceKey): Receipt? = synchronized(lock) { desired[key] }
+    fun receipts(): Map<PreferenceKey, Receipt> = synchronized(lock) { desired.toMap() }
     /** Only one resumed owner is retained. Notifications are hints; re-read current receipts. */
     fun observe(changed: () -> Unit): Observer = synchronized(lock) {
         Observer(changed).also { observer = it }
@@ -40,13 +43,23 @@ class CoalescingPreferenceIo(private val executor: Executor,
     }
 
     fun write(key: PreferenceKey, value: String, done: (Boolean) -> Unit): Boolean = synchronized(lock) {
-        val request = Receipt(value, State.PENDING)
+        writeLocked(key, value, false, done)
+    }
+
+    /** One admitted explicit retry per selection, only for the current owner and exact failed receipt. */
+    fun retry(key: PreferenceKey, expected: Receipt, owner: Observer): Boolean = synchronized(lock) {
+        if (observer !== owner || desired[key] !== expected || !expected.canRetry) return@synchronized false
+        writeLocked(key, expected.value, true) {}
+    }
+
+    private fun writeLocked(key: PreferenceKey, value: String, retried: Boolean, done: (Boolean) -> Unit): Boolean {
+        val request = Receipt(value, State.PENDING, retried)
         val prior = desired.put(key, request)
         val accepted = offer(Slot(key, true)) {
             val success = LocalRuntime.attempt(false) { commitValue(key, value) }
             val notify = synchronized(lock) {
                 if (desired[key] !== request) null else {
-                    desired[key] = Receipt(value, if (success) State.COMMIT_CONFIRMED else State.FAILED)
+                    desired[key] = Receipt(value, if (success) State.COMMIT_CONFIRMED else State.FAILED, retried)
                     observer
                 }
             }
@@ -57,7 +70,7 @@ class CoalescingPreferenceIo(private val executor: Executor,
         if (!accepted) {
             if (prior == null) desired.remove(key) else desired[key] = prior
         }
-        accepted
+        return accepted
     }
 
     // Called with lock held; the production executor never runs tasks on its caller.
