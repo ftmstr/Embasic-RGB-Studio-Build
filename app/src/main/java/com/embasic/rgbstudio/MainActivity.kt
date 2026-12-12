@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
             val app = context.applicationContext
             return CoalescingPreferenceIo(storageWorker,
                 { key -> app.getSharedPreferences("studio_preferences", android.content.Context.MODE_PRIVATE).getString(key.storageKey, null) },
-                { key, value -> app.getSharedPreferences("studio_preferences", android.content.Context.MODE_PRIVATE).edit().putString(key.storageKey, value).commit() })
+                { key, value -> app.getSharedPreferences("studio_preferences", android.content.Context.MODE_PRIVATE).edit().putString(key.storageKey, value).commit() }, SystemClock::uptimeMillis)
                 .also { sharedPreferencesIo = it }
         }
 
@@ -69,8 +69,18 @@ class MainActivity : ComponentActivity() {
     private var preferenceObserver: CoalescingPreferenceIo.Observer? = null
     private var preferenceReceipts by mutableStateOf<Map<PreferenceKey, CoalescingPreferenceIo.Receipt>>(emptyMap())
     private var preferenceActionsEnabled by mutableStateOf(false)
-    private var readRecovery = PreferenceReadRecovery()
+    private var readRecovery = PreferenceReadRecovery(SystemClock::uptimeMillis)
     private var readStates by mutableStateOf<Map<PreferenceKey, PreferenceReadRecovery.State>>(emptyMap())
+    private var readDelayed by mutableStateOf<Set<PreferenceKey>>(emptySet())
+    private var writeDelayed by mutableStateOf<Set<PreferenceKey>>(emptySet())
+    private val preferenceWaitTask = Runnable { reportPreferenceFailures() }
+    private fun refreshPreferenceWaits(snapshot: Map<PreferenceKey, CoalescingPreferenceIo.Receipt>) {
+        uiHandler.removeCallbacks(preferenceWaitTask)
+        val wait = PreferenceWait.evaluate(readRecovery, snapshot, SystemClock.uptimeMillis())
+        readDelayed = wait.readDelayed
+        writeDelayed = wait.writeDelayed
+        wait.nextDelayMs?.let { uiHandler.postDelayed(preferenceWaitTask, it) }
+    }
     private val warnedPreferences = mutableMapOf<PreferenceKey, CoalescingPreferenceIo.Receipt>()
     private var language by mutableStateOf(StudioPresentation.language(null))
     private var theme by mutableStateOf(StudioPresentation.theme(null))
@@ -202,9 +212,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
-        observePreferences()
-        readRecovery = PreferenceReadRecovery()
+        readRecovery = PreferenceReadRecovery(SystemClock::uptimeMillis)
         readStates = emptyMap()
+        observePreferences()
         loadPreferences()
         registerDiagnostics()
         invalidate()
@@ -235,6 +245,7 @@ class MainActivity : ComponentActivity() {
             handler.post { weak.get()?.acceptPreference(key, observer, ticket, result) }
         }) readRecovery.finish(key, false)
         readStates = readRecovery.snapshot()
+        reportPreferenceFailures()
     }
 
     private fun acceptPreference(key: PreferenceKey, observer: CoalescingPreferenceIo.Observer,
@@ -290,6 +301,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopObservingPreferences() {
+        uiHandler.removeCallbacks(preferenceWaitTask)
         preferenceObserver?.let { prefs.stopObserving(it) }
         preferenceObserver = null
         preferenceActionsEnabled = false
@@ -300,9 +312,11 @@ class MainActivity : ComponentActivity() {
         if (!resumed || !epoch.active) return
         val snapshot = prefs.receiptsForOwner(observer) ?: run {
             preferenceActionsEnabled = false
+            uiHandler.removeCallbacks(preferenceWaitTask)
             return
         }
         preferenceReceipts = snapshot
+        refreshPreferenceWaits(snapshot)
         preferenceActionsEnabled = true
         snapshot[PreferenceKey.LANGUAGE]?.let { language = StudioPresentation.language(it.value) }
         snapshot[PreferenceKey.THEME]?.let { theme = StudioPresentation.theme(it.value) }
@@ -334,7 +348,7 @@ class MainActivity : ComponentActivity() {
                 { savePreference(PreferenceKey.LANGUAGE,it.name) },
                 { savePreference(PreferenceKey.THEME,it.name) },
                 preferenceReceipts, preferenceActionsEnabled, ::retryPreference,
-                readStates, { startPreferenceRead(it, true) })
+                readStates, { startPreferenceRead(it, true) }, readDelayed, writeDelayed)
         }
     }
 
