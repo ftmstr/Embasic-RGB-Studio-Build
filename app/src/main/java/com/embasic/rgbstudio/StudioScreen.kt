@@ -99,6 +99,7 @@ private fun StudioTheme.scheme()=when(this){
     actionsEnabled:Boolean,retry:(PreferenceKey,CoalescingPreferenceIo.Receipt)->Unit,l:StudioLanguage){
     Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text(l.text("Tercih kayıt durumu","Preference save status"),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.titleMedium)
+        if (!actionsEnabled) Text(l.text("Bu pencere etkin tercih düzenleyicisi değil; son gösterilen durum güncel olmayabilir.", "This window is not the active preference editor; the last displayed status may be stale."),modifier=Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         PreferenceKey.values().forEach { key ->
             val receipt=receipts[key]
             val label=when(key){PreferenceKey.LANGUAGE->l.text("Dil","Language");PreferenceKey.THEME->l.text("Tema","Theme")}
