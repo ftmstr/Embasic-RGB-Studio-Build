@@ -18,15 +18,27 @@ class CoalescingPreferenceIo(private val executor: Executor,
     class Receipt internal constructor(val value: String, val state: State, val retried: Boolean = false) {
         val canRetry: Boolean get() = state == State.FAILED && !retried
     }
-    class Observer internal constructor(internal val changed: () -> Unit)
+    class Observer internal constructor(internal val displaced: () -> Unit, internal val changed: () -> Unit)
     private val desired = mutableMapOf<PreferenceKey, Receipt>()
     private var observer: Observer? = null
 
     fun receipt(key: PreferenceKey): Receipt? = synchronized(lock) { desired[key] }
     fun receipts(): Map<PreferenceKey, Receipt> = synchronized(lock) { desired.toMap() }
     /** Only one resumed owner is retained. Notifications are hints; re-read current receipts. */
-    fun observe(changed: () -> Unit): Observer = synchronized(lock) {
-        Observer(changed).also { observer = it }
+    fun observe(changed: () -> Unit): Observer = observe({}, changed)
+    fun observe(onDisplaced: () -> Unit, changed: () -> Unit): Observer {
+        val (fresh, prior) = synchronized(lock) {
+            val old = observer
+            val next = Observer(onDisplaced, changed)
+            observer = next
+            next to old
+        }
+        prior?.let { LocalRuntime.attempt(Unit, it.displaced) }
+        return fresh
+    }
+    /** Null means this owner no longer has current status authority. */
+    fun receiptsForOwner(owner: Observer): Map<PreferenceKey, Receipt>? = synchronized(lock) {
+        if (observer === owner) desired.toMap() else null
     }
     fun stopObserving(owner: Observer) = synchronized(lock) {
         if (observer === owner) observer = null
@@ -43,6 +55,12 @@ class CoalescingPreferenceIo(private val executor: Executor,
     }
 
     fun write(key: PreferenceKey, value: String, done: (Boolean) -> Unit): Boolean = synchronized(lock) {
+        writeLocked(key, value, false, done)
+    }
+
+    /** Atomically gate UI selections against the current observer. */
+    fun writeForOwner(key: PreferenceKey, value: String, owner: Observer, done: (Boolean) -> Unit): Boolean = synchronized(lock) {
+        if (observer !== owner) return@synchronized false
         writeLocked(key, value, false, done)
     }
 
