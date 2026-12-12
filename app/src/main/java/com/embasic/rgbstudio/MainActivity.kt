@@ -67,6 +67,8 @@ class MainActivity : ComponentActivity() {
     private val preferenceRevision = PreferenceRevision()
     private lateinit var prefs: CoalescingPreferenceIo
     private var preferenceObserver: CoalescingPreferenceIo.Observer? = null
+    private var preferenceReceipts by mutableStateOf<Map<PreferenceKey, CoalescingPreferenceIo.Receipt>>(emptyMap())
+    private var preferenceActionsEnabled by mutableStateOf(false)
     private val warnedPreferences = mutableMapOf<PreferenceKey, CoalescingPreferenceIo.Receipt>()
     private var language by mutableStateOf(StudioPresentation.language(null))
     private var theme by mutableStateOf(StudioPresentation.theme(null))
@@ -235,8 +237,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun savePreference(key: PreferenceKey, value: String) {
+        val observer = preferenceObserver ?: return
+        if (!resumed || !epoch.active || !prefs.isObserving(observer)) return
         preferenceRevision.issue(key)
-        if (!prefs.write(key, value) {} && resumed) showPreferenceWarning()
+        if (!prefs.write(key, value) {}) showPreferenceWarning()
+        reportPreferenceFailures()
+    }
+
+    private fun retryPreference(key: PreferenceKey, expected: CoalescingPreferenceIo.Receipt) {
+        val observer = preferenceObserver ?: return
+        if (!resumed || !epoch.active || !prefs.isObserving(observer)) return
+        if (prefs.retry(key, expected, observer)) preferenceRevision.issue(key)
+        else Toast.makeText(this, language.text("Yeniden deneme başlatılamadı.", "Retry could not be started."), Toast.LENGTH_SHORT).show()
+        reportPreferenceFailures()
     }
 
     private fun observePreferences() {
@@ -252,14 +265,20 @@ class MainActivity : ComponentActivity() {
     private fun stopObservingPreferences() {
         preferenceObserver?.let { prefs.stopObserving(it) }
         preferenceObserver = null
+        preferenceActionsEnabled = false
     }
 
     private fun reportPreferenceFailures() {
         val observer = preferenceObserver ?: return
         if (!resumed || !epoch.active || !prefs.isObserving(observer)) return
+        val snapshot = prefs.receipts()
+        preferenceReceipts = snapshot
+        preferenceActionsEnabled = true
+        snapshot[PreferenceKey.LANGUAGE]?.let { language = StudioPresentation.language(it.value) }
+        snapshot[PreferenceKey.THEME]?.let { theme = StudioPresentation.theme(it.value) }
         var warn = false
         for (key in PreferenceKey.values()) {
-            val receipt = prefs.receipt(key)
+            val receipt = snapshot[key]
             if (receipt?.state == CoalescingPreferenceIo.State.FAILED &&
                 warnedPreferences[key] !== receipt) {
                 warnedPreferences[key] = receipt
@@ -282,8 +301,9 @@ class MainActivity : ComponentActivity() {
                 { registerDiagnostics(); invalidate() },
                 { requestDiagnosticsPermission() },
                 language, theme,
-                { language=it; savePreference(PreferenceKey.LANGUAGE,it.name) },
-                { theme=it; savePreference(PreferenceKey.THEME,it.name) })
+                { savePreference(PreferenceKey.LANGUAGE,it.name) },
+                { savePreference(PreferenceKey.THEME,it.name) },
+                preferenceReceipts, preferenceActionsEnabled, ::retryPreference)
         }
         loadPreferences()
     }
