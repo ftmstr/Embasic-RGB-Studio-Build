@@ -22,7 +22,11 @@ class CoalescingPreferenceIo(private val executor: Executor,
     class Receipt internal constructor(val value: String, val state: State, val retried: Boolean = false, val startedAtMs: Long = PreferenceWait.now()) {
         val canRetry: Boolean get() = state == State.FAILED && !retried
     }
-    class Observer internal constructor(internal val displaced: () -> Unit, internal val changed: () -> Unit)
+    class Observer internal constructor(internal val displaced: () -> Unit, internal val changed: () -> Unit,
+                                        internal val issuer: Any) {
+        internal var retired = false // guarded by the issuing coordinator lock
+    }
+    private val issuer = Any()
     private val desired = mutableMapOf<PreferenceKey, Receipt>()
     private var observer: Observer? = null
 
@@ -33,7 +37,20 @@ class CoalescingPreferenceIo(private val executor: Executor,
     fun observe(onDisplaced: () -> Unit, changed: () -> Unit): Observer {
         val (fresh, prior) = synchronized(lock) {
             val old = observer
-            val next = Observer(onDisplaced, changed)
+            val next = Observer(onDisplaced, changed, issuer)
+            observer = next
+            next to old
+        }
+        prior?.let { LocalRuntime.attempt(Unit, it.displaced) }
+        return fresh
+    }
+    /** Explicit handoff only. Rotate the displaced live token; old actions cannot use it again. */
+    fun reacquire(expected: Observer): Observer? {
+        val (fresh, prior) = synchronized(lock) {
+            if (expected.issuer !== issuer || expected.retired || observer === expected) return null
+            expected.retired = true
+            val old = observer
+            val next = Observer(expected.displaced, expected.changed, issuer)
             observer = next
             next to old
         }
@@ -45,7 +62,10 @@ class CoalescingPreferenceIo(private val executor: Executor,
         if (observer === owner) desired.toMap() else null
     }
     fun stopObserving(owner: Observer) = synchronized(lock) {
-        if (observer === owner) observer = null
+        if (owner.issuer === issuer) {
+            owner.retired = true
+            if (observer === owner) observer = null
+        }
     }
     fun isObserving(owner: Observer): Boolean = synchronized(lock) { observer === owner }
     private var scheduled = false
@@ -163,6 +183,17 @@ class PreferenceReadRecovery(private val clock: () -> Long = PreferenceWait::now
         if (states[key] != State.PENDING) return
         started.remove(key)
         states[key] = if (success) State.READY else if (key in retried) State.EXHAUSTED else State.FAILED
+    }
+    /** Same resumed lifecycle: retain failure and retry budget, refresh only eligible reads. */
+    fun prepareReacquisition() {
+        for (key in PreferenceKey.values()) {
+            when (states[key]) {
+                State.FAILED, State.EXHAUSTED -> Unit
+                State.PENDING -> if (key in retried) states[key] = State.EXHAUSTED else states.remove(key)
+                else -> states.remove(key)
+            }
+        }
+        started.clear()
     }
     fun supersede(key: PreferenceKey) { started.remove(key); states[key] = State.READY }
 }
