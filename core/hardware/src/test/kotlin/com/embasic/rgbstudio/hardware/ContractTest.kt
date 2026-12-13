@@ -271,5 +271,34 @@ fun main() {
         var now=0L;val q=mutableListOf<Runnable>();val io=CoalescingPreferenceIo(java.util.concurrent.Executor{q.add(it)},{null},{_,_->false},{now});val a=io.observe{};check(io.writeForOwner(k,"DARK",a){});now=5000;val p=io.receipt(k)!!;check(!io.retry(k,p,a));q.removeAt(0).run();val failed=io.receipt(k)!!;check(failed.canRetry&&io.retry(k,failed,a));check(PreferenceWait.evaluate(PreferenceReadRecovery(),io.receipts(),now).nextDelayMs==5000L);q.removeAt(0).run();check(!io.receipt(k)!!.canRetry)
     }
     }
+
+    run {
+    val k=PreferenceKey.THEME
+    val l=PreferenceKey.LANGUAGE
+    test("Reclaim explicit handoff rotates token and displaces current") {
+        val q=mutableListOf<Runnable>();var hints=0;val io=CoalescingPreferenceIo(java.util.concurrent.Executor{q.add(it)},{null},{_,_->true});val a=io.observe{};val b=io.observe({hints++}){};val fresh=io.reacquire(a)!!;check(fresh!==a&&hints==1&&io.isObserving(fresh)&&!io.isObserving(b));check(io.reacquire(a)==null&&io.reacquire(fresh)==null)
+    }
+    test("Reclaim retired displaced token cannot reclaim") {
+        val io=CoalescingPreferenceIo(java.util.concurrent.Executor{}, {null},{_,_->true});val a=io.observe{};val b=io.observe{};io.stopObserving(a);check(io.reacquire(a)==null&&io.isObserving(b));io.stopObserving(b);check(io.reacquire(b)==null)
+    }
+    test("Reclaim foreign token rejected and cannot be retired by another coordinator") {
+        val a=CoalescingPreferenceIo(java.util.concurrent.Executor{}, {null},{_,_->true});val b=CoalescingPreferenceIo(java.util.concurrent.Executor{}, {null},{_,_->true});val x=a.observe{};val y=b.observe{};check(b.reacquire(x)==null);b.stopObserving(x);a.observe{};check(a.reacquire(x)!=null&&b.isObserving(y))
+    }
+    test("Reclaim vacant slot and stale stop preserve successor") {
+        val io=CoalescingPreferenceIo(java.util.concurrent.Executor{}, {null},{_,_->true});val a=io.observe{};val b=io.observe{};io.stopObserving(b);val fresh=io.reacquire(a)!!;io.stopObserving(a);check(io.isObserving(fresh)&&io.receiptsForOwner(a)==null)
+    }
+    test("Reclaim stale reads writes and retries rejected after reacquisition") {
+        val q=mutableListOf<Runnable>();val io=CoalescingPreferenceIo(java.util.concurrent.Executor{q.add(it)},{null},{_,_->false});val a=io.observe{};check(io.writeForOwner(k,"DARK",a){});q.removeAt(0).run();val failed=io.receipt(k)!!;io.observe{};val fresh=io.reacquire(a)!!;check(!io.readForOwner(k,a){}&&!io.writeForOwner(k,"LIGHT",a){}&&!io.retry(k,failed,a));check(io.retry(k,failed,fresh));q.removeAt(0).run();check(!io.receipt(k)!!.canRetry)
+    }
+    test("Reclaim admitted work and age preserved with fresh read") {
+        val q=mutableListOf<Runnable>();var now=1L;var old=0;var latest:String?=null;val io=CoalescingPreferenceIo(java.util.concurrent.Executor{q.add(it)},{null},{_,_->true},{now});val a=io.observe{};check(io.writeForOwner(k,"DARK",a){}&&io.readForOwner(k,a){old++});val p=io.receipt(k)!!;io.observe{};now=6000;val fresh=io.reacquire(a)!!;check(io.receipt(k)===p&&PreferenceWait.evaluate(PreferenceReadRecovery(),io.receipts(),now).writeDelayed==setOf(k));check(io.readForOwner(k,fresh){latest=it.value});check(q.size==1);q.removeAt(0).run();check(old==0&&latest=="DARK"&&io.receipt(k)?.state==CoalescingPreferenceIo.State.COMMIT_CONFIRMED)
+    }
+    test("Reclaim repeated explicit handoffs retain one drain and bounded pending keys") {
+        val q=mutableListOf<Runnable>();var reads=0;var commits=0;val io=CoalescingPreferenceIo(java.util.concurrent.Executor{q.add(it)},{reads++;null},{_,_->commits++;true});var a=io.observe{};var b=io.observe{};repeat(100){a=io.reacquire(a)!!;check(io.readForOwner(k,a){}&&io.writeForOwner(k,"DARK",a){});b=io.reacquire(b)!!;check(io.readForOwner(l,b){}&&io.writeForOwner(l,"TR",b){})};check(q.size==1);q.removeAt(0).run();check(reads==0&&commits==2&&io.isObserving(b))
+    }
+    test("Reclaim recovery preserves failed and spent retry budget") {
+        val r=PreferenceReadRecovery{1L};check(r.begin(k,false)&&r.begin(l,false));r.finish(k,false);check(r.begin(k,true));r.finish(l,false);r.prepareReacquisition();check(r.state(k)==PreferenceReadRecovery.State.EXHAUSTED&&r.pendingSince(k)==null&&!r.begin(k,true));check(r.state(l)==PreferenceReadRecovery.State.FAILED&&r.begin(l,true));r.finish(l,true);r.prepareReacquisition();check(r.begin(l,false));r.finish(l,false);check(r.state(l)==PreferenceReadRecovery.State.EXHAUSTED&&!r.begin(l,true))
+    }
+    }
     println("TOTAL $count PASS; JVM ONLY")
 }
