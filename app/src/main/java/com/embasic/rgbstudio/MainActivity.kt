@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity() {
     private var permissionMessage by mutableStateOf<Boolean?>(null)
     private val preferenceRevision = PreferenceRevision()
     private lateinit var prefs: CoalescingPreferenceIo
-    private var preferenceObserver: CoalescingPreferenceIo.Observer? = null
+    private var preferenceObserver by mutableStateOf<CoalescingPreferenceIo.Observer?>(null)
     private var preferenceReceipts by mutableStateOf<Map<PreferenceKey, CoalescingPreferenceIo.Receipt>>(emptyMap())
     private var preferenceActionsEnabled by mutableStateOf(false)
     private var readRecovery = PreferenceReadRecovery(SystemClock::uptimeMillis)
@@ -272,20 +272,35 @@ class MainActivity : ComponentActivity() {
         readStates = readRecovery.snapshot()
     }
 
-    private fun savePreference(key: PreferenceKey, value: String) {
+    private fun savePreference(key: PreferenceKey, value: String, expected: CoalescingPreferenceIo.Observer?) {
         val observer = preferenceObserver ?: return
+        if (observer !== expected) return
         if (!resumed || !epoch.active) return
         if (prefs.writeForOwner(key, value, observer) {}) supersedePreferenceRead(key)
         else showPreferenceWarning()
         reportPreferenceFailures()
     }
 
-    private fun retryPreference(key: PreferenceKey, expected: CoalescingPreferenceIo.Receipt) {
+    private fun retryPreference(key: PreferenceKey, expected: CoalescingPreferenceIo.Receipt, renderedOwner: CoalescingPreferenceIo.Observer?) {
         val observer = preferenceObserver ?: return
+        if (observer !== renderedOwner) return
         if (!resumed || !epoch.active) return
         if (prefs.retry(key, expected, observer)) supersedePreferenceRead(key)
         else Toast.makeText(this, language.text("Yeniden deneme başlatılamadı.", "Retry could not be started."), Toast.LENGTH_SHORT).show()
         reportPreferenceFailures()
+    }
+
+    private fun reclaimPreferences(expected: CoalescingPreferenceIo.Observer) {
+        if (!resumed || !epoch.active || preferenceObserver !== expected || preferenceActionsEnabled) return
+        val fresh = prefs.reacquire(expected) ?: return
+        uiHandler.removeCallbacks(preferenceWaitTask)
+        preferenceObserver = fresh
+        readRecovery.prepareReacquisition()
+        readStates = readRecovery.snapshot()
+        readDelayed = emptySet()
+        writeDelayed = emptySet()
+        reportPreferenceFailures()
+        loadPreferences()
     }
 
     private fun observePreferences() {
@@ -341,14 +356,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         prefs = preferences(applicationContext)
         setContent {
+            val renderedOwner = preferenceObserver
             StudioScreen(identity, status, busy, permissionMessage,
                 { registerDiagnostics(); invalidate() },
                 { requestDiagnosticsPermission() },
                 language, theme,
-                { savePreference(PreferenceKey.LANGUAGE,it.name) },
-                { savePreference(PreferenceKey.THEME,it.name) },
-                preferenceReceipts, preferenceActionsEnabled, ::retryPreference,
-                readStates, { startPreferenceRead(it, true) }, readDelayed, writeDelayed)
+                { savePreference(PreferenceKey.LANGUAGE,it.name,renderedOwner) },
+                { savePreference(PreferenceKey.THEME,it.name,renderedOwner) },
+                preferenceReceipts, preferenceActionsEnabled, { key, receipt -> retryPreference(key, receipt, renderedOwner) },
+                readStates, { if (renderedOwner != null && preferenceObserver === renderedOwner) startPreferenceRead(it, true) },
+                readDelayed, writeDelayed, renderedOwner?.let { expected -> { reclaimPreferences(expected) } })
         }
     }
 
