@@ -332,5 +332,17 @@ fun main() {
             check(PreferenceValueSource.visible(true,false,true,origin)==origin)
         check(PreferenceValueSource.visible(true,false,true,PreferenceValueSource.STALE)==PreferenceValueSource.UNCONFIRMED)
     }
+
+    run {
+    fun frame(active:Boolean=true, shown:String="TR", desired:String?=null, ready:Boolean=false, origin:PreferenceValueSource?=null)=PreferenceFrame.resolve(active,shown,desired,ready,origin)
+    test("Frame first frame has no verified selection") { val f=frame(false);check(f.source==PreferenceValueSource.STALE&&!f.showSelected&&!f.statusCurrent) }
+    test("Frame pending or failed read remains provisional") { for(o in PreferenceValueSource.values()){val f=frame(origin=o);check(f.source==PreferenceValueSource.UNCONFIRMED&&!f.showSelected&&f.statusCurrent)} }
+    test("Frame ready storage observation selects current value") { val f=frame(ready=true,origin=PreferenceValueSource.STORAGE_VALUE);check(f.source==PreferenceValueSource.STORAGE_VALUE&&f.showSelected) }
+    test("Frame ready missing and invalid defaults are explicit") { for(o in listOf(PreferenceValueSource.MISSING_DEFAULT,PreferenceValueSource.INVALID_DEFAULT)){val f=frame(ready=true,origin=o);check(f.source==o&&f.showSelected)} }
+    test("Frame matching admitted selection takes precedence") { for(ready in listOf(false,true))for(o in PreferenceValueSource.values()){val f=frame(desired="TR",ready=ready,origin=o);check(f.source==PreferenceValueSource.PROCESS_SELECTION&&f.showSelected)} }
+    test("Frame mismatched receipt cannot confirm rendered value") { for(o in PreferenceValueSource.values()){val f=frame(desired="EN",ready=true,origin=o);check(f.source==PreferenceValueSource.UNCONFIRMED&&!f.showSelected)} }
+    test("Frame inactive window never presents current selection or status") { for(d in listOf(null,"TR","EN"))for(o in PreferenceValueSource.values()){val f=frame(false,desired=d,ready=true,origin=o);check(f.source==PreferenceValueSource.STALE&&!f.showSelected&&!f.statusCurrent)} }
+    test("Frame language and theme resolve independently") { val language=frame(ready=true,origin=PreferenceValueSource.STORAGE_VALUE);val theme=frame(shown="AMOLED");check(language.showSelected&&!theme.showSelected);check(frame(shown="AMOLED",desired="AMOLED").showSelected);check(!frame(ready=true).showSelected) }
+    }
     println("TOTAL $count PASS; JVM ONLY")
 }

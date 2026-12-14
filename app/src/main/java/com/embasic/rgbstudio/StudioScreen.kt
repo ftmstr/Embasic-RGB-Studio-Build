@@ -66,6 +66,11 @@ private fun StudioTheme.scheme()=when(this){
     val page=StudioPage.valueOf(pageName)
     var model by remember { mutableStateOf(StudioUiState()) }
     val l=language
+    val frames=PreferenceKey.values().associateWith { key ->
+        val displayed=when(key){PreferenceKey.LANGUAGE->language.name;PreferenceKey.THEME->theme.name}
+        PreferenceFrame.resolve(preferenceActionsEnabled,displayed,preferenceReceipts[key]?.value,
+            readStates[key]==PreferenceReadRecovery.State.READY,readOrigins[key])
+    }
     MaterialTheme(colorScheme=theme.scheme()){
         Scaffold(modifier=Modifier.fillMaxSize(),bottomBar={NavigationBar {
             StudioPage.values().forEach{p-> NavigationBarItem(selected=page==p,onClick={pageName=p.name},icon={Text(when(p){StudioPage.HOME->"⌂";StudioPage.EFFECTS->"◉";StudioPage.STUDIO->"◈";StudioPage.AUTOMATION->"◇";StudioPage.SETTINGS->"⚙"})},label={Text(l.page(p),maxLines=2)},alwaysShowLabel=true) }
@@ -73,6 +78,10 @@ private fun StudioTheme.scheme()=when(this){
             key(page){Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
                 Text(stringResource(R.string.app_name),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineMedium)
                 Text("V${BuildConfig.VERSION_NAME} · ${l.page(page)}",style=MaterialTheme.typography.labelLarge)
+                if(frames.values.any{!it.showSelected}) Text(
+                    l.text("Dil ve/veya tema geçici ya da önceki değerle gösteriliyor; tercih henüz doğrulanmadı.",
+                        "Language and/or theme uses a provisional or previous value; preference not yet confirmed."),
+                    modifier=Modifier.semantics { liveRegion = LiveRegionMode.Polite },style=MaterialTheme.typography.bodySmall)
                 when(page){
                     StudioPage.HOME->{
                         Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -87,10 +96,10 @@ private fun StudioTheme.scheme()=when(this){
                     StudioPage.AUTOMATION->AutomationPanel(l)
                     StudioPage.SETTINGS->{
                         Text(l.text("Dil","Language"),style=MaterialTheme.typography.titleMedium)
-                        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){StudioLanguage.values().forEach{v->FilterChip(selected=l==v,enabled=preferenceActionsEnabled,onClick={onLanguage(v)},label={Text(if(v==StudioLanguage.TR) "Türkçe" else "English")})}}
+                        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){StudioLanguage.values().forEach{v->FilterChip(selected=frames.getValue(PreferenceKey.LANGUAGE).showSelected&&l==v,enabled=preferenceActionsEnabled,onClick={onLanguage(v)},label={Text(if(v==StudioLanguage.TR) "Türkçe" else "English")})}}
                         Text(l.text("Tema","Theme"),style=MaterialTheme.typography.titleMedium)
-                        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){StudioTheme.values().forEach{v->FilterChip(selected=theme==v,enabled=preferenceActionsEnabled,onClick={onTheme(v)},label={Text(when(v){StudioTheme.AMOLED->"AMOLED";StudioTheme.DARK->l.text("Koyu","Dark");StudioTheme.LIGHT->l.text("Açık","Light")})})}}
-                        PreferenceStatusPanel(preferenceReceipts,preferenceActionsEnabled,retryPreference,l,readStates,retryRead,readDelayed,writeDelayed,reclaimPreferenceOwner,readOrigins)
+                        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){StudioTheme.values().forEach{v->FilterChip(selected=frames.getValue(PreferenceKey.THEME).showSelected&&theme==v,enabled=preferenceActionsEnabled,onClick={onTheme(v)},label={Text(when(v){StudioTheme.AMOLED->"AMOLED";StudioTheme.DARK->l.text("Koyu","Dark");StudioTheme.LIGHT->l.text("Açık","Light")})})}}
+                        PreferenceStatusPanel(preferenceReceipts,preferenceActionsEnabled,retryPreference,l,readStates,retryRead,readDelayed,writeDelayed,reclaimPreferenceOwner,frames)
                         Text(l.text("Dil ve tema için yerel kayıt kullanılır. Efektler manuel ve çevrimdışı.","Language and theme use local storage. Effects are manual and offline."))
                     }
                 }
@@ -103,7 +112,7 @@ private fun StudioTheme.scheme()=when(this){
     actionsEnabled:Boolean,retry:(PreferenceKey,CoalescingPreferenceIo.Receipt)->Unit,l:StudioLanguage,
     readStates:Map<PreferenceKey,PreferenceReadRecovery.State>,retryRead:(PreferenceKey)->Unit,
     readDelayed:Set<PreferenceKey>,writeDelayed:Set<PreferenceKey>,reclaimPreferenceOwner:(()->Unit)?,
-    readOrigins:Map<PreferenceKey,PreferenceValueSource>){
+    frames:Map<PreferenceKey,PreferenceFrame>){
     Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text(l.text("Tercih kayıt durumu","Preference save status"),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.titleMedium)
         if (!actionsEnabled) Text(l.text("Bu pencere etkin tercih düzenleyicisi değil; son gösterilen durum güncel olmayabilir.", "This window is not the active preference editor; the last displayed status may be stale."),modifier=Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -113,6 +122,8 @@ private fun StudioTheme.scheme()=when(this){
         PreferenceKey.values().forEach { key ->
             val receipt=receipts[key]
             val label=when(key){PreferenceKey.LANGUAGE->l.text("Dil","Language");PreferenceKey.THEME->l.text("Tema","Theme")}
+            val frame=frames.getValue(key)
+            val statusLabel=if(frame.statusCurrent) label else l.text("$label (son görülen)","$label (last observed)")
             val readState=readStates[key]
             val readMessage=when(readState){
                 null->l.text("Tercih henüz yüklenmedi","Preference not loaded yet")
@@ -121,15 +132,15 @@ private fun StudioTheme.scheme()=when(this){
                 PreferenceReadRecovery.State.FAILED->l.text("Tercih okunamadı; gösterilen değer doğrulanmadı","Preference read failed; displayed value unconfirmed")
                 PreferenceReadRecovery.State.EXHAUSTED->l.text("Okuma yeniden denemesi kullanıldı","Read retry used")
             }
-            Text("$label: $readMessage",modifier=Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            val origin=PreferenceValueSource.visible(actionsEnabled,receipt!=null,readState==PreferenceReadRecovery.State.READY,readOrigins[key])
+            Text("$statusLabel: $readMessage",modifier=Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            val origin=frame.source
             val sourceMessage=when(origin){
                 PreferenceValueSource.STORAGE_VALUE->l.text("Yerel kayıt API'sinden okundu; disk kalıcılığı doğrulanmadı","Read from local storage API; disk durability unverified")
                 PreferenceValueSource.MISSING_DEFAULT->l.text("Kayıt yok; varsayılan değer gösteriliyor","No stored value; showing default")
                 PreferenceValueSource.INVALID_DEFAULT->l.text("Kayıt geçersiz; varsayılan değer gösteriliyor","Invalid stored value; showing default")
                 PreferenceValueSource.PROCESS_SELECTION->l.text("Bu süreçte kabul edilen son seçim; yazma durumuna bakın","Latest admitted selection in this process; see write status")
                 PreferenceValueSource.UNCONFIRMED->l.text("Gösterilen değer henüz doğrulanmadı","Displayed value not yet confirmed")
-                PreferenceValueSource.STALE->l.text("Eski pencere değeri; güncelliği doğrulanmadı","Inactive window value; freshness unverified")
+                PreferenceValueSource.STALE->l.text("Etkin olmayan pencere veya ilk görünüm; değer doğrulanmadı","Inactive window or initial view; value unconfirmed")
             }
             Text("$label: $sourceMessage",modifier=Modifier.semantics { liveRegion = LiveRegionMode.Polite },style=MaterialTheme.typography.bodySmall)
             if(readState==PreferenceReadRecovery.State.FAILED) OutlinedButton(enabled=actionsEnabled,onClick={retryRead(key)}){
@@ -141,7 +152,7 @@ private fun StudioTheme.scheme()=when(this){
                 CoalescingPreferenceIo.State.COMMIT_CONFIRMED->l.text("Yazma işlemi onaylandı","Write acknowledged")
                 CoalescingPreferenceIo.State.FAILED->if(receipt.retried) l.text("Yazma doğrulanamadı; yeniden deneme kullanıldı","Write unconfirmed; retry used") else l.text("Yazma doğrulanamadı","Write unconfirmed")
             }
-            Text("$label: $message",modifier=Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            Text("$statusLabel: $message",modifier=Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if(receipt!=null && receipt.canRetry) OutlinedButton(enabled=actionsEnabled,onClick={retry(key,receipt)}){
                 Text(l.text("$label kaydını yeniden dene","Retry $label save"))
             }
