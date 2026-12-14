@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
     private var preferenceActionsEnabled by mutableStateOf(false)
     private var readRecovery = PreferenceReadRecovery(SystemClock::uptimeMillis)
     private var readStates by mutableStateOf<Map<PreferenceKey, PreferenceReadRecovery.State>>(emptyMap())
+    private var readOrigins by mutableStateOf<Map<PreferenceKey, PreferenceValueSource>>(emptyMap())
     private var readDelayed by mutableStateOf<Set<PreferenceKey>>(emptySet())
     private var writeDelayed by mutableStateOf<Set<PreferenceKey>>(emptySet())
     private val preferenceWaitTask = Runnable { reportPreferenceFailures() }
@@ -214,6 +215,7 @@ class MainActivity : ComponentActivity() {
         resumed = true
         readRecovery = PreferenceReadRecovery(SystemClock::uptimeMillis)
         readStates = emptyMap()
+        readOrigins = emptyMap()
         observePreferences()
         loadPreferences()
         registerDiagnostics()
@@ -254,6 +256,13 @@ class MainActivity : ComponentActivity() {
         val snapshot = prefs.receiptsForOwner(observer) ?: return
         val desired = snapshot[key]
         val success = desired != null || result.success
+        if (desired == null) {
+            val valid = when (key) {
+                PreferenceKey.LANGUAGE -> StudioPresentation.language(result.value).name == result.value
+                PreferenceKey.THEME -> StudioPresentation.theme(result.value).name == result.value
+            }
+            readOrigins = readOrigins + (key to PreferenceValueSource.fromRead(result.value, result.success, valid))
+        }
         readRecovery.finish(key, success)
         readStates = readRecovery.snapshot()
         if (success) {
@@ -296,6 +305,7 @@ class MainActivity : ComponentActivity() {
         uiHandler.removeCallbacks(preferenceWaitTask)
         preferenceObserver = fresh
         readRecovery.prepareReacquisition()
+        readOrigins = emptyMap()
         readStates = readRecovery.snapshot()
         readDelayed = emptySet()
         writeDelayed = emptySet()
@@ -365,7 +375,7 @@ class MainActivity : ComponentActivity() {
                 { savePreference(PreferenceKey.THEME,it.name,renderedOwner) },
                 preferenceReceipts, preferenceActionsEnabled, { key, receipt -> retryPreference(key, receipt, renderedOwner) },
                 readStates, { if (renderedOwner != null && preferenceObserver === renderedOwner) startPreferenceRead(it, true) },
-                readDelayed, writeDelayed, renderedOwner?.let { expected -> { reclaimPreferences(expected) } })
+                readDelayed, writeDelayed, renderedOwner?.let { expected -> { reclaimPreferences(expected) } }, readOrigins)
         }
     }
 

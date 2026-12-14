@@ -60,7 +60,8 @@ private fun StudioTheme.scheme()=when(this){
     retryPreference:(PreferenceKey,CoalescingPreferenceIo.Receipt)->Unit = { _,_ -> },
     readStates:Map<PreferenceKey,PreferenceReadRecovery.State> = emptyMap(), retryRead:(PreferenceKey)->Unit = {},
     readDelayed:Set<PreferenceKey> = emptySet(), writeDelayed:Set<PreferenceKey> = emptySet(),
-    reclaimPreferenceOwner:(()->Unit)? = null){
+    reclaimPreferenceOwner:(()->Unit)? = null,
+    readOrigins:Map<PreferenceKey,PreferenceValueSource> = emptyMap()){
     var pageName by rememberSaveable { mutableStateOf(StudioPage.HOME.name) }
     val page=StudioPage.valueOf(pageName)
     var model by remember { mutableStateOf(StudioUiState()) }
@@ -89,7 +90,7 @@ private fun StudioTheme.scheme()=when(this){
                         Column(verticalArrangement=Arrangement.spacedBy(4.dp)){StudioLanguage.values().forEach{v->FilterChip(selected=l==v,enabled=preferenceActionsEnabled,onClick={onLanguage(v)},label={Text(if(v==StudioLanguage.TR) "Türkçe" else "English")})}}
                         Text(l.text("Tema","Theme"),style=MaterialTheme.typography.titleMedium)
                         Column(verticalArrangement=Arrangement.spacedBy(4.dp)){StudioTheme.values().forEach{v->FilterChip(selected=theme==v,enabled=preferenceActionsEnabled,onClick={onTheme(v)},label={Text(when(v){StudioTheme.AMOLED->"AMOLED";StudioTheme.DARK->l.text("Koyu","Dark");StudioTheme.LIGHT->l.text("Açık","Light")})})}}
-                        PreferenceStatusPanel(preferenceReceipts,preferenceActionsEnabled,retryPreference,l,readStates,retryRead,readDelayed,writeDelayed,reclaimPreferenceOwner)
+                        PreferenceStatusPanel(preferenceReceipts,preferenceActionsEnabled,retryPreference,l,readStates,retryRead,readDelayed,writeDelayed,reclaimPreferenceOwner,readOrigins)
                         Text(l.text("Dil ve tema için yerel kayıt kullanılır. Efektler manuel ve çevrimdışı.","Language and theme use local storage. Effects are manual and offline."))
                     }
                 }
@@ -101,7 +102,8 @@ private fun StudioTheme.scheme()=when(this){
 @Composable private fun PreferenceStatusPanel(receipts:Map<PreferenceKey,CoalescingPreferenceIo.Receipt>,
     actionsEnabled:Boolean,retry:(PreferenceKey,CoalescingPreferenceIo.Receipt)->Unit,l:StudioLanguage,
     readStates:Map<PreferenceKey,PreferenceReadRecovery.State>,retryRead:(PreferenceKey)->Unit,
-    readDelayed:Set<PreferenceKey>,writeDelayed:Set<PreferenceKey>,reclaimPreferenceOwner:(()->Unit)?){
+    readDelayed:Set<PreferenceKey>,writeDelayed:Set<PreferenceKey>,reclaimPreferenceOwner:(()->Unit)?,
+    readOrigins:Map<PreferenceKey,PreferenceValueSource>){
     Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text(l.text("Tercih kayıt durumu","Preference save status"),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.titleMedium)
         if (!actionsEnabled) Text(l.text("Bu pencere etkin tercih düzenleyicisi değil; son gösterilen durum güncel olmayabilir.", "This window is not the active preference editor; the last displayed status may be stale."),modifier=Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -120,6 +122,16 @@ private fun StudioTheme.scheme()=when(this){
                 PreferenceReadRecovery.State.EXHAUSTED->l.text("Okuma yeniden denemesi kullanıldı","Read retry used")
             }
             Text("$label: $readMessage",modifier=Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            val origin=PreferenceValueSource.visible(actionsEnabled,receipt!=null,readState==PreferenceReadRecovery.State.READY,readOrigins[key])
+            val sourceMessage=when(origin){
+                PreferenceValueSource.STORAGE_VALUE->l.text("Yerel kayıt API'sinden okundu; disk kalıcılığı doğrulanmadı","Read from local storage API; disk durability unverified")
+                PreferenceValueSource.MISSING_DEFAULT->l.text("Kayıt yok; varsayılan değer gösteriliyor","No stored value; showing default")
+                PreferenceValueSource.INVALID_DEFAULT->l.text("Kayıt geçersiz; varsayılan değer gösteriliyor","Invalid stored value; showing default")
+                PreferenceValueSource.PROCESS_SELECTION->l.text("Bu süreçte kabul edilen son seçim; yazma durumuna bakın","Latest admitted selection in this process; see write status")
+                PreferenceValueSource.UNCONFIRMED->l.text("Gösterilen değer henüz doğrulanmadı","Displayed value not yet confirmed")
+                PreferenceValueSource.STALE->l.text("Eski pencere değeri; güncelliği doğrulanmadı","Inactive window value; freshness unverified")
+            }
+            Text("$label: $sourceMessage",modifier=Modifier.semantics { liveRegion = LiveRegionMode.Polite },style=MaterialTheme.typography.bodySmall)
             if(readState==PreferenceReadRecovery.State.FAILED) OutlinedButton(enabled=actionsEnabled,onClick={retryRead(key)}){
                 Text(l.text("$label okumasını yeniden dene","Retry $label read"))
             }
@@ -134,7 +146,7 @@ private fun StudioTheme.scheme()=when(this){
                 Text(l.text("$label kaydını yeniden dene","Retry $label save"))
             }
         }
-        Text(l.text("Durum yalnız mevcut süreçteki yazma sonucudur; yeniden başlatma sonrası kalıcılık garantisi değildir.","Status reflects this process's write result, not a guarantee of persistence after restart."),style=MaterialTheme.typography.bodySmall)
+        Text(l.text("Değer kaynağı ve yazma sonucu ayrı bilgilerdir; yeniden başlatma sonrası kalıcılık garantisi değildir.","Value source and write result are separate; neither guarantees persistence after restart."),style=MaterialTheme.typography.bodySmall)
     }}
 }
 @Composable private fun DiagnosticsPanel(id:DeviceIdentity,status:DiagnosticSnapshot,busy:Boolean,msg:Boolean?,refresh:()->Unit,request:()->Unit,l:StudioLanguage){
