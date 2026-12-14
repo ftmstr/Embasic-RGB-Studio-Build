@@ -300,5 +300,37 @@ fun main() {
         val r=PreferenceReadRecovery{1L};check(r.begin(k,false)&&r.begin(l,false));r.finish(k,false);check(r.begin(k,true));r.finish(l,false);r.prepareReacquisition();check(r.state(k)==PreferenceReadRecovery.State.EXHAUSTED&&r.pendingSince(k)==null&&!r.begin(k,true));check(r.state(l)==PreferenceReadRecovery.State.FAILED&&r.begin(l,true));r.finish(l,true);r.prepareReacquisition();check(r.begin(l,false));r.finish(l,false);check(r.state(l)==PreferenceReadRecovery.State.EXHAUSTED&&!r.begin(l,true))
     }
     }
+
+    test("Provenance valid local storage result") {
+        check(PreferenceValueSource.fromRead("DARK",true,true)==PreferenceValueSource.STORAGE_VALUE)
+    }
+    test("Provenance missing is default not failure") {
+        check(PreferenceValueSource.fromRead(null,true,false)==PreferenceValueSource.MISSING_DEFAULT)
+    }
+    test("Provenance invalid stored value is default") {
+        check(PreferenceValueSource.fromRead("dark",true,false)==PreferenceValueSource.INVALID_DEFAULT)
+    }
+    test("Provenance failure never verifies even nonnull value") {
+        check(PreferenceValueSource.fromRead("DARK",false,true)==PreferenceValueSource.UNCONFIRMED)
+        check(PreferenceValueSource.fromRead(null,false,false)==PreferenceValueSource.UNCONFIRMED)
+    }
+    test("Provenance process selection wins independently of read status") {
+        for(ready in listOf(false,true)) for(origin in PreferenceValueSource.values())
+            check(PreferenceValueSource.visible(true,true,ready,origin)==PreferenceValueSource.PROCESS_SELECTION)
+    }
+    test("Provenance inactive window dominates all sources") {
+        for(desired in listOf(false,true)) for(ready in listOf(false,true)) for(origin in PreferenceValueSource.values())
+            check(PreferenceValueSource.visible(false,desired,ready,origin)==PreferenceValueSource.STALE)
+    }
+    test("Provenance pending or failed read never verifies retained value") {
+        for(origin in PreferenceValueSource.values())
+            check(PreferenceValueSource.visible(true,false,false,origin)==PreferenceValueSource.UNCONFIRMED)
+    }
+    test("Provenance ready requires current observation") {
+        check(PreferenceValueSource.visible(true,false,true,null)==PreferenceValueSource.UNCONFIRMED)
+        for(origin in listOf(PreferenceValueSource.STORAGE_VALUE,PreferenceValueSource.MISSING_DEFAULT,PreferenceValueSource.INVALID_DEFAULT))
+            check(PreferenceValueSource.visible(true,false,true,origin)==origin)
+        check(PreferenceValueSource.visible(true,false,true,PreferenceValueSource.STALE)==PreferenceValueSource.UNCONFIRMED)
+    }
     println("TOTAL $count PASS; JVM ONLY")
 }
