@@ -361,5 +361,24 @@ fun main() {
     test("Snapshot published collections reject mutation") { val s=capture();check(runCatching{(s.receipts as MutableMap).clear()}.isFailure);check(runCatching{(s.readDelayed as MutableSet).clear()}.isFailure) }
     test("Snapshot inactive frame preserves last observed values without authority") { val s=capture(false,language="EN",theme="DARK",wd=setOf(l));check(!s.actionsEnabled&&s.owner===owner&&s.language=="EN"&&s.theme=="DARK"&&s.receipts[l]===receipt&&s.writeDelayed==setOf(l)) }
     }
+
+    run {
+    data class Token(val id:Int)
+    val l=PreferenceKey.LANGUAGE; val t=PreferenceKey.THEME
+    val owner=Token(1); val receipt=Token(2)
+    fun frame(lang:String="TR", theme:String="AMOLED", token:Token?=owner, active:Boolean=true,
+        receipts:Map<PreferenceKey,Token> = mapOf(l to receipt), reads:Map<PreferenceKey,String> = mapOf(l to "READY"),
+        origins:Map<PreferenceKey,PreferenceValueSource> = mapOf(l to PreferenceValueSource.STORAGE_VALUE),
+        rd:Set<PreferenceKey> = emptySet(), wd:Set<PreferenceKey> = emptySet()) =
+        PreferenceUiSnapshot.capture(lang,theme,token,active,receipts,reads,origins,rd,wd)
+    test("Publication equivalent frame retains instance") { val a=frame();check(a.retainOrReplace(frame())===a) }
+    test("Publication equal-valued distinct owner must replace") { val a=frame();val b=frame(token=Token(1));check(a.retainOrReplace(b)===b) }
+    test("Publication equal-valued distinct receipt must replace") { val a=frame();val b=frame(receipts=mapOf(l to Token(2)));check(a.retainOrReplace(b)===b) }
+    test("Publication owner loss and reacquisition remain visible") { val a=frame();val b=frame(active=false);val c=frame(token=Token(1));check(a.retainOrReplace(b)===b&&!b.actionsEnabled);check(b.retainOrReplace(c)===c&&c.actionsEnabled) }
+    test("Publication language and theme differences replace") { val a=frame();val b=frame(lang="EN");val c=frame(theme="LIGHT");check(a.retainOrReplace(b)===b&&a.retainOrReplace(c)===c) }
+    test("Publication read state and provenance differences replace") { val a=frame();val b=frame(reads=mapOf(l to "FAILED"));val c=frame(origins=mapOf(l to PreferenceValueSource.UNCONFIRMED));check(a.retainOrReplace(b)===b&&a.retainOrReplace(c)===c) }
+    test("Publication delay changes and receipt key changes replace") { val a=frame();val b=frame(rd=setOf(l));val c=frame(wd=setOf(t));val d=frame(receipts=mapOf(t to receipt));val e=frame(receipts=emptyMap());check(listOf(b,c,d,e).all{a.retainOrReplace(it)===it}) }
+    test("Publication repeated current hints retain latest inactive frame") { val a=frame(active=false);var current=a;repeat(100){current=current.retainOrReplace(frame(active=false))};check(current===a&&!current.actionsEnabled) }
+    }
     println("TOTAL $count PASS; JVM ONLY")
 }
