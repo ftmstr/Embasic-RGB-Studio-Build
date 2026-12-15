@@ -66,14 +66,14 @@ class MainActivity : ComponentActivity() {
     private var permissionMessage by mutableStateOf<Boolean?>(null)
     private val preferenceRevision = PreferenceRevision()
     private lateinit var prefs: CoalescingPreferenceIo
-    private var preferenceObserver by mutableStateOf<CoalescingPreferenceIo.Observer?>(null)
-    private var preferenceReceipts by mutableStateOf<Map<PreferenceKey, CoalescingPreferenceIo.Receipt>>(emptyMap())
-    private var preferenceActionsEnabled by mutableStateOf(false)
+    private var preferenceObserver: CoalescingPreferenceIo.Observer? = null
+    private var preferenceReceipts: Map<PreferenceKey, CoalescingPreferenceIo.Receipt> = emptyMap()
+    private var preferenceActionsEnabled = false
     private var readRecovery = PreferenceReadRecovery(SystemClock::uptimeMillis)
-    private var readStates by mutableStateOf<Map<PreferenceKey, PreferenceReadRecovery.State>>(emptyMap())
-    private var readOrigins by mutableStateOf<Map<PreferenceKey, PreferenceValueSource>>(emptyMap())
-    private var readDelayed by mutableStateOf<Set<PreferenceKey>>(emptySet())
-    private var writeDelayed by mutableStateOf<Set<PreferenceKey>>(emptySet())
+    private var readStates: Map<PreferenceKey, PreferenceReadRecovery.State> = emptyMap()
+    private var readOrigins: Map<PreferenceKey, PreferenceValueSource> = emptyMap()
+    private var readDelayed: Set<PreferenceKey> = emptySet()
+    private var writeDelayed: Set<PreferenceKey> = emptySet()
     private val preferenceWaitTask = Runnable { reportPreferenceFailures() }
     private fun refreshPreferenceWaits(snapshot: Map<PreferenceKey, CoalescingPreferenceIo.Receipt>) {
         uiHandler.removeCallbacks(preferenceWaitTask)
@@ -83,8 +83,15 @@ class MainActivity : ComponentActivity() {
         wait.nextDelayMs?.let { uiHandler.postDelayed(preferenceWaitTask, it) }
     }
     private val warnedPreferences = mutableMapOf<PreferenceKey, CoalescingPreferenceIo.Receipt>()
-    private var language by mutableStateOf(StudioPresentation.language(null))
-    private var theme by mutableStateOf(StudioPresentation.theme(null))
+    private var language = StudioPresentation.language(null)
+    private var theme = StudioPresentation.theme(null)
+
+    // Main-thread working values above are never read directly by composition.
+    private fun capturePreferenceUi() = PreferenceUiSnapshot.capture(language, theme,
+        preferenceObserver, preferenceActionsEnabled, preferenceReceipts, readStates,
+        readOrigins, readDelayed, writeDelayed)
+    private var preferenceUi by mutableStateOf(capturePreferenceUi())
+    private fun publishPreferenceUi() { preferenceUi = capturePreferenceUi() }
 
     private fun unavailable(privilege: Privilege = Privilege.OFFLINE) =
         DiagnosticSnapshot(DeviceMatcher.classify(identity), privilege, BinderState.NOT_CHECKED)
@@ -314,7 +321,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun observePreferences() {
-        stopObservingPreferences()
+        stopObservingPreferences(publish = false)
         val weak = WeakReference(this)
         val handler = uiHandler
         val hint: () -> Unit = {
@@ -325,11 +332,12 @@ class MainActivity : ComponentActivity() {
         reportPreferenceFailures()
     }
 
-    private fun stopObservingPreferences() {
+    private fun stopObservingPreferences(publish: Boolean = true) {
         uiHandler.removeCallbacks(preferenceWaitTask)
         preferenceObserver?.let { prefs.stopObserving(it) }
         preferenceObserver = null
         preferenceActionsEnabled = false
+        if (publish) publishPreferenceUi()
     }
 
     private fun reportPreferenceFailures() {
@@ -338,6 +346,7 @@ class MainActivity : ComponentActivity() {
         val snapshot = prefs.receiptsForOwner(observer) ?: run {
             preferenceActionsEnabled = false
             uiHandler.removeCallbacks(preferenceWaitTask)
+            publishPreferenceUi()
             return
         }
         preferenceReceipts = snapshot
@@ -345,6 +354,7 @@ class MainActivity : ComponentActivity() {
         preferenceActionsEnabled = true
         snapshot[PreferenceKey.LANGUAGE]?.let { language = StudioPresentation.language(it.value) }
         snapshot[PreferenceKey.THEME]?.let { theme = StudioPresentation.theme(it.value) }
+        publishPreferenceUi()
         var warn = false
         for (key in PreferenceKey.values()) {
             val receipt = snapshot[key]
@@ -366,16 +376,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         prefs = preferences(applicationContext)
         setContent {
-            val renderedOwner = preferenceObserver
+            val rendered = preferenceUi
+            val renderedOwner = rendered.owner
             StudioScreen(identity, status, busy, permissionMessage,
                 { registerDiagnostics(); invalidate() },
                 { requestDiagnosticsPermission() },
-                language, theme,
+                rendered.language, rendered.theme,
                 { savePreference(PreferenceKey.LANGUAGE,it.name,renderedOwner) },
                 { savePreference(PreferenceKey.THEME,it.name,renderedOwner) },
-                preferenceReceipts, preferenceActionsEnabled, { key, receipt -> retryPreference(key, receipt, renderedOwner) },
-                readStates, { if (renderedOwner != null && preferenceObserver === renderedOwner) startPreferenceRead(it, true) },
-                readDelayed, writeDelayed, renderedOwner?.let { expected -> { reclaimPreferences(expected) } }, readOrigins)
+                rendered.receipts, rendered.actionsEnabled, { key, receipt -> retryPreference(key, receipt, renderedOwner) },
+                rendered.readStates, { if (renderedOwner != null && preferenceObserver === renderedOwner) startPreferenceRead(it, true) },
+                rendered.readDelayed, rendered.writeDelayed, renderedOwner?.let { expected -> { reclaimPreferences(expected) } }, rendered.readOrigins)
         }
     }
 
