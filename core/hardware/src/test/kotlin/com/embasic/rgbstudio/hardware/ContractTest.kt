@@ -344,5 +344,22 @@ fun main() {
     test("Frame inactive window never presents current selection or status") { for(d in listOf(null,"TR","EN"))for(o in PreferenceValueSource.values()){val f=frame(false,desired=d,ready=true,origin=o);check(f.source==PreferenceValueSource.STALE&&!f.showSelected&&!f.statusCurrent)} }
     test("Frame language and theme resolve independently") { val language=frame(ready=true,origin=PreferenceValueSource.STORAGE_VALUE);val theme=frame(shown="AMOLED");check(language.showSelected&&!theme.showSelected);check(frame(shown="AMOLED",desired="AMOLED").showSelected);check(!frame(ready=true).showSelected) }
     }
+
+    run {
+    val l=PreferenceKey.LANGUAGE; val t=PreferenceKey.THEME
+    val owner=Any(); val receipt=Any()
+    fun capture(active:Boolean=true, token:Any?=owner, language:String="TR", theme:String="AMOLED",
+        receipts:Map<PreferenceKey,Any> = mapOf(l to receipt), reads:Map<PreferenceKey,String> = mapOf(t to "PENDING"),
+        origins:Map<PreferenceKey,PreferenceValueSource> = emptyMap(), rd:Set<PreferenceKey> = setOf(t), wd:Set<PreferenceKey> = emptySet()) =
+        PreferenceUiSnapshot.capture(language,theme,token,active,receipts,reads,origins,rd,wd)
+    test("Snapshot initial inactive frame has no owner authority") { val s=capture(false,null,receipts=emptyMap(),reads=emptyMap(),rd=emptySet());check(!s.actionsEnabled&&s.owner==null&&s.language=="TR"&&s.theme=="AMOLED"&&s.receipts.isEmpty()) }
+    test("Snapshot absent owner cannot enable actions") { check(!capture(token=null).actionsEnabled) }
+    test("Snapshot active frame preserves exact rendered identities") { val s=capture();check(s.actionsEnabled&&s.owner===owner&&s.receipts[l]===receipt) }
+    test("Snapshot handoff leaves previously published frame unchanged") { val a=capture();val fresh=Any();val b=capture(token=fresh,language="EN");check(a.owner===owner&&a.language=="TR"&&b.owner===fresh&&b.language=="EN") }
+    test("Snapshot detached maps survive producer mutation") { val r=mutableMapOf(l to receipt);val reads=mutableMapOf(t to "PENDING");val origins=mutableMapOf(l to PreferenceValueSource.STORAGE_VALUE);val s=capture(receipts=r,reads=reads,origins=origins);r.clear();reads.clear();origins.clear();check(s.receipts[l]===receipt&&s.readStates[t]=="PENDING"&&s.readOrigins[l]==PreferenceValueSource.STORAGE_VALUE) }
+    test("Snapshot detached delay sets survive producer mutation") { val rd=mutableSetOf(t);val wd=mutableSetOf(l);val s=capture(rd=rd,wd=wd);rd.clear();wd.clear();check(s.readDelayed==setOf(t)&&s.writeDelayed==setOf(l)) }
+    test("Snapshot published collections reject mutation") { val s=capture();check(runCatching{(s.receipts as MutableMap).clear()}.isFailure);check(runCatching{(s.readDelayed as MutableSet).clear()}.isFailure) }
+    test("Snapshot inactive frame preserves last observed values without authority") { val s=capture(false,language="EN",theme="DARK",wd=setOf(l));check(!s.actionsEnabled&&s.owner===owner&&s.language=="EN"&&s.theme=="DARK"&&s.receipts[l]===receipt&&s.writeDelayed==setOf(l)) }
+    }
     println("TOTAL $count PASS; JVM ONLY")
 }
