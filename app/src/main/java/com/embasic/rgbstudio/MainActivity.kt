@@ -91,7 +91,11 @@ class MainActivity : ComponentActivity() {
         preferenceObserver, preferenceActionsEnabled, preferenceReceipts, readStates,
         readOrigins, readDelayed, writeDelayed)
     private var preferenceUi by mutableStateOf(capturePreferenceUi())
-    private fun publishPreferenceUi() { preferenceUi = capturePreferenceUi() }
+    private fun publishPreferenceUi() {
+        val previous = preferenceUi
+        val next = previous.retainOrReplace(capturePreferenceUi())
+        if (next !== previous) preferenceUi = next
+    }
 
     private fun unavailable(privilege: Privilege = Privilege.OFFLINE) =
         DiagnosticSnapshot(DeviceMatcher.classify(identity), privilege, BinderState.NOT_CHECKED)
